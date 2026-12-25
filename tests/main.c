@@ -2,9 +2,11 @@
 
 #include "alloc/pagealloc.h"
 #include "lib/list.h"
+#include "lib/map.h"
 #include "lib/queue.h"
 #include "proc/scheduler.h"
 #include "stdlib/stdalloc.h"
+#include "stdlib/stdhash.h"
 #include "stdlib/stdio.h"
 #include "stdlib/stdstr.h"
 
@@ -122,6 +124,51 @@ static void test_list() {
     list_free(&l);
 }
 
+static void test_calloc() {
+    unsigned char *p = malloc(100);
+    memset(p, 1, 100);
+    CHECK(free(p));
+    p = calloc(10, 10);
+    CHECK(p != NULL && filled(p, 0, 100));
+    CHECK(free(p));
+    CHECK(calloc((size_t) -1 / 2, 4) == NULL);
+}
+
+static void test_map() {
+    // Published FNV-1a test vectors
+    CHECK(fnv_1a("", 0) == 0x811C9DC5);
+    CHECK(fnv_1a("a", 1) == 0xE40C292C);
+    CHECK(fnv_1a("foobar", 6) == 0xBF9CF968);
+
+    static int keys[2000];
+    int absent = -1;
+    struct map m;
+    map_init(&m);
+    CHECK(map_get(&m, &absent, sizeof(int)) == NULL);
+    for (int i = 0; i < 2000; i++) {
+        keys[i] = i;
+        map_put(&m, &keys[i], &keys[i], sizeof(int));
+    }
+    CHECK(m.used == 2000);
+    for (int i = 0; i < 2000; i++) {
+        int key = i; // equal to the stored key, but at another address
+        CHECK(map_get(&m, &key, sizeof(int)) == &keys[i]);
+    }
+    CHECK(!map_contains(&m, &absent, sizeof(int)));
+
+    map_put(&m, &keys[7], &absent, sizeof(int));
+    CHECK(map_get(&m, &keys[7], sizeof(int)) == &absent);
+    CHECK(m.used == 2000);
+
+    // One key is a prefix of the other, and a NULL value still counts as present
+    map_put(&m, "ab", &absent, 2);
+    map_put(&m, "abc", NULL, 3);
+    CHECK(map_get(&m, "ab", 2) == &absent);
+    CHECK(map_contains(&m, "abc", 3) && map_get(&m, "abc", 3) == NULL);
+    map_free(&m);
+    CHECK(!map_contains(&m, &keys[0], sizeof(int)));
+}
+
 static int child_main(int argc, char **argv) {
     CHECK(malloc(100) != NULL); // left for the scheduler to clean up
     return argc;
@@ -159,6 +206,8 @@ int main() {
     test_heap_random();
     test_queue();
     test_list();
+    test_calloc();
+    test_map();
     test_processes();
 
     prints(failures == 0 ? "All tests passed\n" : "Some tests failed\n");
