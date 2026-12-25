@@ -1,12 +1,14 @@
 # Targets:
 #   make kernel  - builds kernel8.img, which runs on a Raspberry Pi 4
 #   make user    - builds kernel.bin, which runs as a normal program on macOS or Linux
+#   make test    - builds and runs the tests as a normal program
 #   make clean   - removes everything that was built
 
 CFILES = $(wildcard src/*/*.c)
 SFILES = $(wildcard src/*/*.S)
 KERNEL_OBJS = $(CFILES:src/%.c=build/kernel/%.co) $(SFILES:src/%.S=build/kernel/%.ao)
 USER_OBJS = $(CFILES:src/%.c=build/user/%.co) $(SFILES:src/%.S=build/user/%.ao)
+TEST_OBJS = $(filter-out build/user/exe/main.co,$(USER_OBJS)) build/user/tests/main.co
 
 # The kernel needs a full LLVM toolchain. Homebrew keeps its copy off the PATH, so look there first,
 # then ask llvm-config, then fall back to the PATH. Override with `make kernel LLVMPATH=/some/bin`.
@@ -28,11 +30,14 @@ USER_CC = clang
 # sos defines its own malloc, memcpy, etc. Hidden visibility stops the host's libc from using them.
 USER_FLAGS = $(COMMON_FLAGS) -g -DUSER=1 -fno-builtin -fvisibility=hidden
 
-.PHONY: kernel user clean
+.PHONY: kernel user test clean
 
 kernel: kernel8.img
 
 user: kernel.bin
+
+test: build/tests.bin
+	./build/tests.bin
 
 kernel8.img: $(KERNEL_OBJS) link.ld
 	$(KERNEL_LD) $(KERNEL_LDFLAGS) $(KERNEL_OBJS) -o kernel8.elf
@@ -40,6 +45,9 @@ kernel8.img: $(KERNEL_OBJS) link.ld
 
 kernel.bin: $(USER_OBJS)
 	$(USER_CC) $(USER_OBJS) -o $@
+
+build/tests.bin: $(TEST_OBJS)
+	$(USER_CC) $(TEST_OBJS) -o $@
 
 build/kernel/%.co: src/%.c Makefile
 	@mkdir -p $(@D)
@@ -53,6 +61,10 @@ build/user/%.co: src/%.c Makefile
 	@mkdir -p $(@D)
 	$(USER_CC) $(USER_FLAGS) -c $< -o $@
 
+build/user/tests/%.co: tests/%.c Makefile
+	@mkdir -p $(@D)
+	$(USER_CC) $(USER_FLAGS) -c $< -o $@
+
 build/user/%.ao: src/%.S Makefile
 	@mkdir -p $(@D)
 	$(USER_CC) $(USER_FLAGS) -c $< -o $@
@@ -60,4 +72,4 @@ build/user/%.ao: src/%.S Makefile
 clean:
 	rm -rf build kernel8.elf kernel8.img kernel.bin
 
--include $(addsuffix .d,$(basename $(KERNEL_OBJS) $(USER_OBJS)))
+-include $(addsuffix .d,$(basename $(KERNEL_OBJS) $(USER_OBJS) $(TEST_OBJS)))

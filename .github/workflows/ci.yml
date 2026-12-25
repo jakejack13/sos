@@ -1,0 +1,42 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    # Older releases have a QEMU that cannot emulate a Raspberry Pi 4
+    container: ubuntu:26.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install tools
+        run: apt-get update && apt-get install -y --no-install-recommends make clang lld llvm libc6-dev qemu-system-arm
+      - name: Run tests
+        run: make test
+      - name: Run as a normal program
+        run: make user && ./kernel.bin | tee output.txt && grep -qx Done output.txt
+      - name: Build kernel
+        run: make kernel
+      - name: Boot kernel on an emulated Raspberry Pi 4
+        run: .github/boot-test.sh
+
+  macos:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Install tools
+        run: brew install llvm lld
+      - name: Run tests
+        run: make test
+      - name: Run as a normal program
+        run: make user && ./kernel.bin | tee output.txt && grep -qx Done output.txt
+      - name: Build kernel
+        run: make kernel

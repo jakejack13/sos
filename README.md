@@ -16,6 +16,8 @@ Hello, world!
 Done
 ```
 
+`make test` runs the tests in `tests/` the same way.
+
 ## Running it on a Raspberry Pi 4
 This needs `clang`, `ld.lld` and `llvm-objcopy`. On macOS use `brew install llvm lld`, and on Debian or Ubuntu use `apt install clang lld llvm`.
 ```
