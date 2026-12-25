@@ -14,4 +14,7 @@ int echo_main(int argc, char **argv);
 /** The entrypoint of the crash program, which shows what happens when a program crashes */
 int crash_main(int argc, char **argv);
 
+/** The entrypoint of the uptime program, which prints how long ago sos started */
+int uptime_main(int argc, char **argv);
+
 #endif

@@ -3,6 +3,8 @@
 #include "stdlib/stdio.h"
 #include "stdlib/stdstr.h"
 #include "interrupt/exception.h"
+#include "interrupt/interrupt.h"
+#include "interrupt/timer.h"
 #include "io/framebuffer.h"
 #include "proc/scheduler.h"
 #include "stdlib/stdalloc.h"
@@ -15,6 +17,9 @@ void init() {
     scheduler_init();
 #ifndef USER
     exception_init();
+    interrupt_init();
+    timer_init();
+    interrupt_enable();
 #endif
 }
 

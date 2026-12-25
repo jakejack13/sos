@@ -19,6 +19,8 @@ _start:
     b.ne    5f
     mov     x1, #(1 << 31)          // EL1 runs 64-bit code
     msr     hcr_el2, x1
+    mov     x1, #3                  // EL1 can use the timer
+    msr     cnthctl_el2, x1
     ldr     x1, =0x30D00808         // MMU and caches off, stack alignment checks on
     msr     sctlr_el1, x1
     mov     x1, #0x3C4              // EL1 using SP_EL0, with all interrupts masked
@@ -43,6 +45,7 @@ _start:
     // Jump to our main() routine in C (make sure it doesn't return)
 4:  bl      main
     // In case it does return, halt the master core too
+    msr     daifset, #0xf
     b       1b
 
 #endif
