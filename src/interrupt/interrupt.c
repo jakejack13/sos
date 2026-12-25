@@ -3,7 +3,7 @@
 #ifndef USER
 
 #include "io/mmio.h"
-#include "stdlib/stdtypes.h"
+#include "proc/scheduler.h"
 
 /** Registers of the interrupt controller, a GIC-400. The distributor decides which interrupts can arrive
  * and the CPU interface is how a core finds out which one did */
@@ -36,7 +36,17 @@ void interrupt_register(unsigned int id, void (*handler)()) {
 }
 
 void interrupt_enable() {
-    __asm__ volatile("msr daifclr, #2");
+    __asm__ volatile("msr daifclr, #2" ::: "memory");
+}
+
+bool interrupt_disable() {
+    unsigned long mask;
+    __asm__ volatile("mrs %0, daif\n msr daifset, #2" : "=r"(mask) :: "memory");
+    return (mask & (1 << 7)) == 0;
+}
+
+void interrupt_restore(bool enabled) {
+    if (enabled) interrupt_enable();
 }
 
 /** Called by vectors.S when an interrupt arrives */
@@ -48,6 +58,20 @@ void interrupt_handle() {
     // The device must have stopped asking before the interrupt ends, or it would arrive again
     __asm__ volatile("dsb sy");
     mmio_write(GICC_EOIR, acknowledged);
+    // Last, as another process may run for a while before this returns
+    scheduler_switch_if_due();
 }
+
+#else
+
+// The host's interrupts never reach sos, so processes only switch when they ask to
+
+void interrupt_enable() {}
+
+bool interrupt_disable() {
+    return false;
+}
+
+void interrupt_restore(bool enabled) {}
 
 #endif

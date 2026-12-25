@@ -46,6 +46,9 @@ enum exception_class {
     CLASS_BREAKPOINT        = 0x3C,
 };
 
+/** Set in the processor state if interrupts were disabled */
+#define PSTATE_INTERRUPTS_DISABLED (1 << 7)
+
 /** The fault status of a data abort caused by the alignment of the address */
 #define FAULT_ALIGNMENT 0x21
 
@@ -132,7 +135,8 @@ void exception_handle(struct exception_frame *frame, unsigned int vector) {
     print_register("  stack:       ", frame->sp);
     print_register("  syndrome:    ", frame->esr);
 
-    if (proc->pid == 0) halt();
+    // Interrupts are only disabled while changing data that all processes share, so it may be broken now
+    if (proc->pid == 0 || (frame->pstate & PSTATE_INTERRUPTS_DISABLED)) halt();
     // What is on the stack no longer matters, and the stack pointer may be bad
     frame->sp = (unsigned long) proc->stack_start;
     frame->pc = (unsigned long) end_process;

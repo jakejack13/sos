@@ -16,6 +16,15 @@ pid_t scheduler_spawn(struct program *p, int argc, char **argv);
  * or -1 if there is no such process */
 unsigned int scheduler_wait(pid_t pid);
 
+/** Lets the process with the given pid finish on its own. It can no longer be waited for */
+void scheduler_detach(pid_t pid);
+
+/** Called by the timer. Makes a switch to another process due */
+void scheduler_tick();
+
+/** Switches to the next process if a switch is due and another process can run. Interrupts must be disabled */
+void scheduler_switch_if_due();
+
 /** Ends the current process with the given exit code. Never returns */
 void scheduler_exit(int code);
 

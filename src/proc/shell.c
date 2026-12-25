@@ -43,8 +43,18 @@ static void print_help() {
     }
 }
 
-/** Runs the command or program named by the first argument and returns its exit code */
-static int run_command(int argc, char **argv) {
+/** Removes an & from the end of the line. Returns false if there is none */
+static bool remove_ampersand(char *line) {
+    size_t length = strlen(line);
+    while (length > 0 && is_space(line[length - 1])) length--;
+    if (length == 0 || line[length - 1] != '&') return false;
+    line[length - 1] = '\0';
+    return true;
+}
+
+/** Runs the command or program named by the first argument and returns its exit code.
+ * Returns 0 without waiting for a program that runs in the background */
+static int run_command(int argc, char **argv, bool background) {
     if (argc == 0) return 0;
     if (equals(argv[0], "help")) {
         print_help();
@@ -66,6 +76,10 @@ static int run_command(int argc, char **argv) {
         prints("Failed to start program\n");
         return -1;
     }
+    if (background) {
+        scheduler_detach(pid);
+        return 0;
+    }
     return scheduler_wait(pid);
 }
 
@@ -79,7 +93,8 @@ int shell_run(const char *str, size_t length) {
     } else {
         memcpy(line, str, length);
         line[length] = '\0';
-        code = run_command(split(line, argv), argv);
+        bool background = remove_ampersand(line);
+        code = run_command(split(line, argv), argv, background);
     }
     free(argv);
     free(line);

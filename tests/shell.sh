@@ -14,6 +14,7 @@ check 'helloworld\nexit\n' 'sos> Hello, world!\nsos> Goodbye'
 check 'echo  one\ttwo \nexit\n' 'sos> one two\nsos> Goodbye'
 check 'help\nexit\n' 'sos> Commands:\n  help\n  exit\nPrograms:\n  helloworld\n  echo\nsos> Goodbye'
 check 'nope\n\n  \nexit\n' 'sos> nope: not found\nsos> sos> sos> Goodbye'
+check 'echo one &\necho two& \nexit\n' 'sos> one\nsos> two\nsos> Goodbye'
 # The input ends without exit, with and without a newline
 check '' 'sos> \nGoodbye'
 check 'echo hi' 'sos> hi\nsos> \nGoodbye'

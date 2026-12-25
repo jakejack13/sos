@@ -1,5 +1,6 @@
 #include "io/uart.h"
 
+#include "interrupt/interrupt.h"
 #include "io/mmio.h"
 #include "io/gpio.h"
 #include "io/io.h"
@@ -52,8 +53,16 @@ static unsigned int uart_isreadbyteready() {
 }
 
 void uart_writebyte(char c) {
-    while (!uart_iswritebyteready()); 
-    mmio_write(AUX_MU_IO_REG, (unsigned int)c);
+    bool written = false;
+    while (!written) {
+        // Otherwise another process could fill the last free spot between the check and the write
+        bool enabled = interrupt_disable();
+        if (uart_iswritebyteready()) {
+            mmio_write(AUX_MU_IO_REG, (unsigned int)c);
+            written = true;
+        }
+        interrupt_restore(enabled);
+    }
 }
 
 void uart_writestring(const char *buffer) {

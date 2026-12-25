@@ -3,6 +3,7 @@
 #ifndef USER
 
 #include "interrupt/interrupt.h"
+#include "proc/scheduler.h"
 
 /** The interrupt of the timer that is built into each core */
 #define TIMER_INTERRUPT 30
@@ -24,6 +25,7 @@ static void schedule_tick() {
 static void handle_tick() {
     ticks++;
     schedule_tick();
+    scheduler_tick();
 }
 
 void timer_init() {

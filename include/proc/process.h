@@ -42,6 +42,8 @@ struct process {
     pid_t waiting;
     /** The exit code of this process, once it has terminated */
     int exit_code;
+    /** Whether this process is freed once it terminates, instead of when another process waits for it */
+    bool detached;
 };
 
 /** Searches for and returns the program with the given name, or NULL if there is none */

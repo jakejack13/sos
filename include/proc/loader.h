@@ -6,7 +6,7 @@
 #include "proc/process.h"
 
 /** Creates a process from the program and loads all necessary memory sections
- * using the given command line arguments
+ * using a copy of the given command line arguments, which may be NULL
 */
 struct process *loader_spawn(struct program *p, int argc, char **argv);
 
