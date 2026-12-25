@@ -7,6 +7,10 @@
 static struct program programs[] = {
     { .name = "helloworld", .main = helloworld_main },
     { .name = "echo", .main = echo_main },
+#ifndef USER
+    // As a normal program, the host would end all of sos
+    { .name = "crash", .main = crash_main },
+#endif
 };
 
 #define NUM_PROGRAMS (sizeof(programs) / sizeof(programs[0]))

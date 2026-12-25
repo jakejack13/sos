@@ -13,6 +13,21 @@ _start:
     b       1b
 2:  // We're on the main core!
 
+    // The Raspberry Pi starts us at EL2, the level for hypervisors. Kernels run at EL1
+    mrs     x1, CurrentEL
+    cmp     x1, #(2 << 2)
+    b.ne    5f
+    mov     x1, #(1 << 31)          // EL1 runs 64-bit code
+    msr     hcr_el2, x1
+    ldr     x1, =0x30D00808         // MMU and caches off, stack alignment checks on
+    msr     sctlr_el1, x1
+    mov     x1, #0x3C4              // EL1 using SP_EL0, with all interrupts masked
+    msr     spsr_el2, x1
+    adr     x1, 5f
+    msr     elr_el2, x1
+    eret
+5:  msr     spsel, #0               // SP_EL1 is only for exceptions
+
     // Set stack to start below our code
     ldr     x1, =_start
     mov     sp, x1

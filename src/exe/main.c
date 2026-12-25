@@ -2,6 +2,7 @@
 
 #include "stdlib/stdio.h"
 #include "stdlib/stdstr.h"
+#include "interrupt/exception.h"
 #include "io/framebuffer.h"
 #include "proc/scheduler.h"
 #include "stdlib/stdalloc.h"
@@ -12,6 +13,9 @@ void init() {
     stdalloc_init();
     stdio_init();
     scheduler_init();
+#ifndef USER
+    exception_init();
+#endif
 }
 
 int main() {

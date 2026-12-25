@@ -38,5 +38,10 @@ On a real Raspberry Pi 4, copy `kernel8.img` to the boot partition of an SD card
 
 If the tools are not found, pass their directory: `make kernel LLVMPATH=/path/to/llvm/bin`.
 
+### When something crashes
+If a program crashes, sos prints what went wrong and where, ends the program and goes back to the shell. The `crash` program shows this. If the kernel itself crashes, sos prints the same details and stops.
+
+To see which function an address in the message belongs to, look it up in the build that crashed: `llvm-symbolizer --obj=kernel8.elf 0x80a40`.
+
 ## Configuration
 `include/config.h` selects what sos does after booting.

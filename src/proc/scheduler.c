@@ -55,8 +55,7 @@ static bool reap(pid_t pid, int *code) {
     return found;
 }
 
-/** Ends the current process with the given exit code */
-static void process_exit(int code) {
+void scheduler_exit(int code) {
     // The queues outlive this process, so their nodes must live on the kernel's heap
     current_heap = &kernel_proc.heap;
     current->exit_code = code;
@@ -75,7 +74,11 @@ static void process_exit(int code) {
 
 void ctx_entry() {
     int code = (current->program->main)(current->argc, current->argv);
-    process_exit(code);
+    scheduler_exit(code);
+}
+
+struct process *scheduler_current() {
+    return current;
 }
 
 pid_t scheduler_spawn(struct program *p, int argc, char **argv) {
