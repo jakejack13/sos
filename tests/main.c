@@ -5,6 +5,7 @@
 #include "lib/map.h"
 #include "lib/queue.h"
 #include "proc/scheduler.h"
+#include "proc/shell.h"
 #include "stdlib/stdalloc.h"
 #include "stdlib/stdhash.h"
 #include "stdlib/stdio.h"
@@ -196,6 +197,21 @@ static void test_processes() {
     }
 }
 
+static void test_shell() {
+    CHECK(program_search("echo", 4) == program_get(1));
+    CHECK(program_search("echoes", 4) == program_get(1)); // only the first 4 characters count
+    CHECK(program_search("ech", 3) == NULL && program_search("echoes", 6) == NULL);
+    CHECK(program_search("", 0) == NULL);
+
+    CHECK(shell_run("", 0) == 0);
+    CHECK(shell_run("  \t", 3) == 0);
+    CHECK(shell_run("helloworld and more", 10) == 0); // prints Hello, world!
+    CHECK(shell_run("missing", 7) == -1); // prints missing: not found
+    size_t heap_size = current_heap->size;
+    for (int i = 0; i < 5000; i++) CHECK(shell_run(" ", 1) == 0);
+    CHECK(current_heap->size == heap_size); // nothing leaked
+}
+
 int main() {
     stdalloc_init();
     stdio_init();
@@ -209,6 +225,7 @@ int main() {
     test_calloc();
     test_map();
     test_processes();
+    test_shell();
 
     prints(failures == 0 ? "All tests passed\n" : "Some tests failed\n");
     return failures != 0;

@@ -13,8 +13,9 @@ void stdio_init();
 void prints(const char *s);
 /** Prints the character to stdout */
 void printc(char c);
-/** Gets a string from stdin, limited by the given length */
-void gets(char *buffer, size_t length);
+/** Gets a line from stdin without its newline, dropping what does not fit in the given length.
+ * Returns false if stdin has ended */
+bool gets(char *buffer, size_t length);
 /** Gets a character from stdin */
 char getc();
 

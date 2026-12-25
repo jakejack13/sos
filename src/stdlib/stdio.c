@@ -26,8 +26,8 @@ void printc(char c) {
     (iostream->printc)(c);
 }
 
-void gets(char *buffer, size_t length) {
-    (iostream->gets)(buffer, length);
+bool gets(char *buffer, size_t length) {
+    return (iostream->gets)(buffer, length);
 }
 
 char getc() {

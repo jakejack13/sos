@@ -24,6 +24,9 @@ enum uart_consts {
     UART_MAX_QUEUE  = 16 * 1024,
 };
 
+/** What most terminals send for the backspace key */
+#define DELETE 127
+
 #define AUX_MU_BAUD(baud) ((AUX_UART_CLOCK/(baud*8))-1)
 
 void uart_init() {
@@ -65,15 +68,23 @@ char uart_readbyte() {
     return (char) mmio_read(AUX_MU_IO_REG);
 }
 
-void uart_readstring(char *buffer, size_t size) {
-    if (size == 0) return;
+bool uart_readstring(char *buffer, size_t size) {
     size_t i = 0;
-    while (i < size - 1) {
+    while (1) {
         char c = uart_readbyte();
         if (c == '\n' || c == '\r') break;
-        buffer[i++] = c;
+        if (c == '\b' || c == DELETE) {
+            if (i == 0) continue;
+            i--;
+            uart_writestring("\b \b");
+        } else if (c >= ' ' && c <= '~' && i + 1 < size) {
+            buffer[i++] = c;
+            uart_writebyte(c);
+        }
     }
-    buffer[i] = '\0';
+    uart_writestring("\n");
+    if (size > 0) buffer[i] = '\0';
+    return true;
 }
 
 struct iostream *uart_iostream() {

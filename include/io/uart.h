@@ -15,7 +15,8 @@ void uart_writebyte(char c);
 void uart_writestring(const char *buffer);
 /** Receives a byte over UART */
 char uart_readbyte();
-/** Receives a null terminated string over UART bound by the given size */
-void uart_readstring(char *buffer, size_t size);
+/** Receives a line over UART into a null terminated string, dropping what does not fit in the given size.
+ * Prints what is typed back to the sender and handles backspace. Always returns true, since UART never ends */
+bool uart_readstring(char *buffer, size_t size);
 
 #endif //_UART_H_

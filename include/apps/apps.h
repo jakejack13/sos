@@ -8,4 +8,7 @@
 /** The entrypoint of the helloworld program */
 int helloworld_main(int argc, char **argv);
 
+/** The entrypoint of the echo program, which prints its arguments */
+int echo_main(int argc, char **argv);
+
 #endif

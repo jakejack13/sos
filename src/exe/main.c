@@ -10,7 +10,6 @@
 /** Initializes all necessary modules */
 void init() {
     stdalloc_init();
-    program_init();
     stdio_init();
     scheduler_init();
 }

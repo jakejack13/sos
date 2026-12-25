@@ -36,8 +36,9 @@ kernel: kernel8.img
 
 user: kernel.bin
 
-test: build/tests.bin
+test: build/tests.bin kernel.bin
 	./build/tests.bin
+	./tests/shell.sh
 
 kernel8.img: $(KERNEL_OBJS) link.ld
 	$(KERNEL_LD) $(KERNEL_LDFLAGS) $(KERNEL_OBJS) -o kernel8.elf
