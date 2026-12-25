@@ -66,14 +66,14 @@ char uart_readbyte() {
 }
 
 void uart_readstring(char *buffer, size_t size) {
-    char c;
-    for (unsigned int i = 0; i < size; i++) {
-        c = uart_readbyte();
-        if (c == '\n' || c == '\r') {
-            buffer[i] = '\0';
-            return;
-        } else buffer[i] = uart_readbyte();
+    if (size == 0) return;
+    size_t i = 0;
+    while (i < size - 1) {
+        char c = uart_readbyte();
+        if (c == '\n' || c == '\r') break;
+        buffer[i++] = c;
     }
+    buffer[i] = '\0';
 }
 
 struct iostream *uart_iostream() {

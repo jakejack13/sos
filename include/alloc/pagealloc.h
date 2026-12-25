@@ -5,16 +5,21 @@
 
 #include "stdlib/stdtypes.h"
 
-/** The size of pages in the system */
-#define PAGE_SIZE 4 * 1024
+/** The size of pages in the system. Process stacks are one page, and the host's
+ * libc needs far more stack than sos does, so pages are larger in userspace mode */
+#ifdef USER
+#define PAGE_SIZE (64 * 1024)
+#else
+#define PAGE_SIZE (4 * 1024)
+#endif
 
 /** Initializes the paging system */
 void page_init();
 
-/** Allocates a page of memory */
+/** Allocates a zeroed page of memory. Returns NULL if there are none left */
 void *page_alloc();
 
-/** Frees a previously allocated page */
+/** Frees a previously allocated page. Returns false if p is not a page */
 bool page_free(void *p);
 
 #endif //_PAGEALLOC_H_

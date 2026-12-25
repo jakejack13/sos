@@ -12,6 +12,8 @@ void stdio_init() {
     iostream = glibc_iostream();
     #elif CONFIG_UART_IO
     iostream = uart_iostream();
+    #else
+    #error "No standard io device selected in config.h"
     #endif
     (iostream->init)();
 }

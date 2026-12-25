@@ -65,5 +65,5 @@ void *queue_dequeue(struct queue *q){
 };
 
 void *queue_peek(struct queue *q){
-    return q->front;
+    return q->front ? q->front->data : NULL;
 };

@@ -40,6 +40,8 @@ struct process {
     struct heap_state heap;
     /** The pid of the process this process is waiting for, if any*/
     pid_t waiting;
+    /** The exit code of this process, once it has terminated */
+    int exit_code;
 };
 
 /** Initializes the programs available on the system */

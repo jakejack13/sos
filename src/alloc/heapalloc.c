@@ -1,169 +1,143 @@
 #include "alloc/heapalloc.h"
 
-#define POOL_SIZE 16 * 1024 * 1024
+#include "alloc/pagealloc.h"
+#include "stdlib/stdstr.h"
 
-/** Represents a node of metadata that maps to the corresponding element in the pool array */
-struct Node
-{
-  /** The pointer to the corresponding element in the pool array */
-  char *pool_element;
-  /** The amount of space allocated for the appropriate chunk. Should only be used by head nodes. Default value is -1 if not a head */
-  int allocated;
-  /** The index of the corresponding element in the pool array */
-  int index;
-  /** Determines whether the current node is currently allocated or not */
-  bool used;
-  /** Determines whether the current node is the first element of a chunk of allocated memory */
-  bool head;
-};
+/** The alignment of every chunk */
+#define ALIGNMENT 16
 
-/** The pool of metadata nodes that maps to the pool array */
-static struct Node metadata[POOL_SIZE];
+/** The header in front of every chunk of memory. The chunks of a page are contiguous */
+struct chunk {
+    /** The next chunk in the same page, or NULL if this is the last one */
+    struct chunk *next;
+    /** The size of the chunk, excluding this header */
+    size_t size;
+    /** True if the chunk is currently allocated */
+    bool used;
+} __attribute__((aligned(ALIGNMENT)));
 
-/** The pool of memory that can be accessed by the global allocator */
-static char pool[POOL_SIZE];
+/** The header at the start of every page of a heap */
+struct heap_page {
+    /** The next page in the same heap */
+    struct heap_page *next;
+} __attribute__((aligned(ALIGNMENT)));
 
-/** Initializes the global allocator */
-static void global_init()
-{
-  for (int i = 0; i < POOL_SIZE; i++)
-  {
-    metadata[i].pool_element = &pool[i];
-    metadata[i].used = false;
-    metadata[i].head = false;
-    metadata[i].allocated = -1;
-    metadata[i].index = i;
-  }
+/** The size of the largest chunk that fits in a page */
+#define MAX_CHUNK_SIZE (PAGE_SIZE - sizeof(struct heap_page) - sizeof(struct chunk))
+
+/** Returns the first chunk of the page */
+static struct chunk *first_chunk(struct heap_page *page) {
+    return (struct chunk *) (page + 1);
 }
 
-/** Finds corresponding metadata node to a given pool element */
-static struct Node *find_element(void *p)
-{
-  struct Node *element = NULL;
-  for (int i = 0; i < POOL_SIZE; i++)
-  {
-    if (metadata[i].pool_element == p)
-    {
-      element = metadata + i;
-      return element;
+/** Adds a new page to the heap. Returns NULL if there are no pages left */
+static struct heap_page *grow(struct heap_state *state) {
+    struct heap_page *page = page_alloc();
+    if (page == NULL) return NULL;
+
+    struct chunk *chunk = first_chunk(page);
+    chunk->next = NULL;
+    chunk->size = MAX_CHUNK_SIZE;
+    chunk->used = false;
+
+    page->next = state->page;
+    state->page = page;
+    state->size += PAGE_SIZE;
+    return page;
+}
+
+/** Finds an unused chunk in the page of at least the given size */
+static struct chunk *find_space(struct heap_page *page, size_t size) {
+    for (struct chunk *c = first_chunk(page); c != NULL; c = c->next) {
+        if (!c->used && c->size >= size) return c;
     }
-  }
-
-  return element;
+    return NULL;
 }
 
-/** Flips a chunk of data's "used" state to the opposite */
-static void switch_state(struct Node *element, size_t size)
-{
-  // Set data to opposite state
-  for (int i = 0; i < size; i++)
-  {
-    if ((element + i)->used)
-      (element + i)->used = false;
-    else
-      (element + i)->used = true;
-  }
-}
-
-/** Finds a chunk in the pool that satisfies the size requirement. Returns the head of the chunk */
-static struct Node *find_space(size_t size)
-{
-  int counter = 0;
-  while (counter < POOL_SIZE)
-  {
-    // Check if current element is head. If so, skip counter by allocated chunk size
-    if ((metadata + counter)->head)
-      counter += (metadata + counter)->allocated;
-
-    // Check if chunk size is enough space
-    bool fits = true;
-    int jump_size = 0; // Amount of bytes to "jump" ahead
-    for (int i = 0; i < size; i++)
-    {
-
-      if ((metadata + counter + i)->used)
-      {
-        fits = false;
-        jump_size = i;
-        break;
-      }
+/** Finds the allocated chunk that p points to and stores the page that contains it */
+static struct chunk *find_chunk(struct heap_state *state, void *p, struct heap_page **page) {
+    for (*page = state->page; *page != NULL; *page = (*page)->next) {
+        for (struct chunk *c = first_chunk(*page); c != NULL; c = c->next) {
+            if (c + 1 == p) return c->used ? c : NULL;
+        }
     }
-
-    if (fits)
-      return (metadata + counter);
-    counter += jump_size;
-  }
-  return NULL;
-}
-
-/** Frees a chunk of memory in global memory previous allocated by malloc */
-static int global_free(void *p)
-{
-  struct Node *element = find_element(p);
-  if (element == NULL)
-    return 0;
-  if (!element->head)
-    return 0;
-  else
-  {
-    element->head = false;
-    switch_state(element, element->allocated);
-    return 1;
-  }
-}
-
-/** Allocates a chunk of memory of the given size in global memory */
-static void *global_malloc(size_t size)
-{
-  struct Node *head = find_space(size);
-  if (head == NULL)
     return NULL;
-  head->allocated = size;
-  head->head = true;
-  switch_state(head, size);
-
-  return head->pool_element;
 }
 
-/** Resizes a chunk of memory in global memory previously allocated by malloc */
-static void *global_realloc(void *p, size_t size)
-{
-  struct Node *old_head = find_element(p);
-  if (old_head == NULL || !old_head->head)
-    return NULL;                      // Check for invalid pointer
-  int old_size = old_head->allocated; // Save allocated size
-  global_free(p);
-
-  struct Node *head = find_space(size);
-  if (head == NULL)
-    return NULL;
-  switch_state(head, size);
-  head->allocated = size;
-  head->head = true;
-  for (int i = 0; i < old_size; i++)
-  {
-    pool[i + head->index] = pool[i + old_head->index];
-  }
-
-  return head->pool_element;
+void heap_init(struct heap_state *state) {
+    state->page = NULL;
+    state->size = 0;
+    grow(state);
 }
 
-
-void heap_init(struct heap_state *state) {}
-
-
-void heap_done(struct heap_state *state) {}
-
+void heap_done(struct heap_state *state) {
+    struct heap_page *page = state->page;
+    while (page != NULL) {
+        struct heap_page *next = page->next;
+        page_free(page);
+        page = next;
+    }
+    state->page = NULL;
+    state->size = 0;
+}
 
 void *heap_malloc(struct heap_state *state, size_t size) {
-    return NULL;
+    if (size == 0 || size > MAX_CHUNK_SIZE) return NULL;
+    size = (size + ALIGNMENT - 1) / ALIGNMENT * ALIGNMENT;
+
+    struct chunk *chunk = NULL;
+    for (struct heap_page *page = state->page; page != NULL && chunk == NULL; page = page->next) {
+        chunk = find_space(page, size);
+    }
+    if (chunk == NULL) {
+        struct heap_page *page = grow(state);
+        if (page == NULL) return NULL;
+        chunk = first_chunk(page);
+    }
+
+    // Split off the rest of the chunk if it is large enough to be useful
+    if (chunk->size - size >= sizeof(struct chunk) + ALIGNMENT) {
+        struct chunk *rest = (struct chunk *) ((char *) (chunk + 1) + size);
+        rest->next = chunk->next;
+        rest->size = chunk->size - size - sizeof(struct chunk);
+        rest->used = false;
+        chunk->next = rest;
+        chunk->size = size;
+    }
+    chunk->used = true;
+    return chunk + 1;
 }
 
-
 void *heap_realloc(struct heap_state *state, void *p, size_t size) {
-    return NULL;
+    if (p == NULL) return heap_malloc(state, size);
+
+    struct heap_page *page;
+    struct chunk *chunk = find_chunk(state, p, &page);
+    if (chunk == NULL) return NULL;
+    if (size != 0 && size <= chunk->size) return p;
+
+    void *resized = heap_malloc(state, size);
+    if (resized == NULL) return NULL;
+    memcpy(resized, p, chunk->size);
+    heap_free(state, p);
+    return resized;
 }
 
 bool heap_free(struct heap_state *state, void *p) {
-    return false;
+    struct heap_page *page;
+    struct chunk *chunk = find_chunk(state, p, &page);
+    if (chunk == NULL) return false;
+    chunk->used = false;
+
+    // Merge neighbouring unused chunks
+    struct chunk *c = first_chunk(page);
+    while (c->next != NULL) {
+        if (!c->used && !c->next->used) {
+            c->size += sizeof(struct chunk) + c->next->size;
+            c->next = c->next->next;
+        } else {
+            c = c->next;
+        }
+    }
+    return true;
 }

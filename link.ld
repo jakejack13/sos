@@ -12,10 +12,11 @@ SECTIONS
         __bss_start = .;
         *(.bss .bss.*)
         *(COMMON)
+        . = ALIGN(8); /* boot.S clears 8 bytes at a time */
         __bss_end = .;
     }
     .pages (NOLOAD) : {
-        . = ALIGN(16);
+        . = ALIGN(4096);
         PROVIDE(__pagespace_start = .);
         . = __pagespace_start + __pagespace_size;
         __pagespace_end = .;
