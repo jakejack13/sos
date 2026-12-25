@@ -17,8 +17,9 @@ struct iostream {
     void (*prints)(const char *s);
     /** Prints the character to out */
     void (*printc)(char c);
-    /** Gets a string from in, limited by the given length */
-    void (*gets)(char *buffer, size_t length);
+    /** Gets a line from in without its newline, dropping what does not fit in the given length.
+     * Returns false if in has ended */
+    bool (*gets)(char *buffer, size_t length);
     /** Gets a character from in */
     char (*getc)(void);
 };

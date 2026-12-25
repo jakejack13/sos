@@ -44,13 +44,10 @@ struct process {
     int exit_code;
 };
 
-/** Initializes the programs available on the system */
-void program_init();
-
-/** Searches for and returns the program with the given name */
+/** Searches for and returns the program with the given name, or NULL if there is none */
 struct program *program_search(const char *name, size_t length);
 
-/** The hello world program */
-extern struct program helloworld_app;
+/** Returns the program at the given position in the list of available programs, or NULL if past the end */
+struct program *program_get(size_t index);
 
 #endif //_PROCESS_H_

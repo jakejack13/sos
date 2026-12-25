@@ -1,7 +1,18 @@
 # sos
 Somewhat an Operating System, a minimalistic operating system designed to run on a Raspberry Pi 4
 
-At the moment sos boots, runs its one built-in program (`helloworld`) as a process and stops. The interactive shell is not written yet.
+sos boots into a small interactive shell that runs its built-in programs as processes. Type a program's name and its arguments, separated by spaces:
+```
+Welcome to sos! Type help to see what you can run
+sos> helloworld
+Hello, world!
+sos> echo one two
+one two
+sos> exit
+Goodbye
+```
+
+`help` lists the programs and `exit` stops sos. To add a program, write its entrypoint in `src/apps/`, declare it in `include/apps/apps.h` and add it to the list in `src/proc/process.c`.
 
 ## Running it as a normal program
 This needs `clang` and `make`, on macOS or Linux (64-bit Intel or ARM):
@@ -9,14 +20,7 @@ This needs `clang` and `make`, on macOS or Linux (64-bit Intel or ARM):
 make user
 ./kernel.bin
 ```
-It should print:
-```
-Loading programs
-Hello, world!
-Done
-```
-
-`make test` runs the tests in `tests/` the same way.
+`make test` builds the same way and runs the tests in `tests/`.
 
 ## Running it on a Raspberry Pi 4
 This needs `clang`, `ld.lld` and `llvm-objcopy`. On macOS use `brew install llvm lld`, and on Debian or Ubuntu use `apt install clang lld llvm`.
@@ -30,7 +34,7 @@ qemu-system-aarch64 -M raspi4b -display none -serial null -serial stdio -kernel 
 ```
 Press Ctrl-C to quit.
 
-On a real Raspberry Pi 4, copy `kernel8.img` to the boot partition of an SD card that has the Raspberry Pi firmware on it, and add `core_freq_min=500` to `config.txt` so that the serial speed is right. Output goes to the serial port on GPIO 14 and 15 at 115200 baud.
+On a real Raspberry Pi 4, copy `kernel8.img` to the boot partition of an SD card that has the Raspberry Pi firmware on it, and add `core_freq_min=500` to `config.txt` so that the serial speed is right. The shell is on the serial port on GPIO 14 and 15 at 115200 baud.
 
 If the tools are not found, pass their directory: `make kernel LLVMPATH=/path/to/llvm/bin`.
 

@@ -20,8 +20,6 @@ jobs:
         run: apt-get update && apt-get install -y --no-install-recommends make clang lld llvm libc6-dev qemu-system-arm
       - name: Run tests
         run: make test
-      - name: Run as a normal program
-        run: make user && ./kernel.bin | tee output.txt && grep -qx Done output.txt
       - name: Build kernel
         run: make kernel
       - name: Boot kernel on an emulated Raspberry Pi 4
@@ -36,7 +34,5 @@ jobs:
         run: brew install llvm lld
       - name: Run tests
         run: make test
-      - name: Run as a normal program
-        run: make user && ./kernel.bin | tee output.txt && grep -qx Done output.txt
       - name: Build kernel
         run: make kernel

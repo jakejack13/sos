@@ -1,18 +1,24 @@
 #include "proc/process.h"
 
 #include "apps/apps.h"
+#include "stdlib/stdstr.h"
 
-void program_init() {
+/** The programs available on the system */
+static struct program programs[] = {
+    { .name = "helloworld", .main = helloworld_main },
+    { .name = "echo", .main = echo_main },
+};
 
+#define NUM_PROGRAMS (sizeof(programs) / sizeof(programs[0]))
+
+struct program *program_get(size_t index) {
+    return index < NUM_PROGRAMS ? &programs[index] : NULL;
 }
 
 struct program *program_search(const char *name, size_t length) {
+    for (size_t i = 0; i < NUM_PROGRAMS; i++) {
+        struct program *p = &programs[i];
+        if (strlen(p->name) == length && memcmp(p->name, name, length) == 0) return p;
+    }
     return NULL;
 }
-
-struct program helloworld_app = {
-    .name="helloworld",
-    .main=helloworld_main,
-    .data=NULL,
-    .data_size=0,
-};
