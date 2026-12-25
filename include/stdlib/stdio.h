@@ -13,6 +13,8 @@ void stdio_init();
 void prints(const char *s);
 /** Prints the character to stdout */
 void printc(char c);
+/** Prints the number to stdout in the given base, from 2 to 16 */
+void printn(unsigned long n, unsigned int base);
 /** Gets a line from stdin without its newline, dropping what does not fit in the given length.
  * Returns false if stdin has ended */
 bool gets(char *buffer, size_t length);

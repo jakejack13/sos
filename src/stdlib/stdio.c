@@ -26,6 +26,17 @@ void printc(char c) {
     (iostream->printc)(c);
 }
 
+void printn(unsigned long n, unsigned int base) {
+    char digits[8 * sizeof(n) + 1]; // enough for base 2
+    size_t i = sizeof(digits) - 1;
+    digits[i] = '\0';
+    do {
+        digits[--i] = "0123456789abcdef"[n % base];
+        n /= base;
+    } while (n != 0);
+    prints(&digits[i]);
+}
+
 bool gets(char *buffer, size_t length) {
     return (iostream->gets)(buffer, length);
 }

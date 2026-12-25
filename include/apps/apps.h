@@ -11,4 +11,7 @@ int helloworld_main(int argc, char **argv);
 /** The entrypoint of the echo program, which prints its arguments */
 int echo_main(int argc, char **argv);
 
+/** The entrypoint of the crash program, which shows what happens when a program crashes */
+int crash_main(int argc, char **argv);
+
 #endif

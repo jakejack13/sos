@@ -24,7 +24,7 @@ KERNEL_OBJCOPY = $(call find_tool,llvm-objcopy)
 # The MMU is off, so unaligned accesses would fault
 KERNEL_FLAGS = $(COMMON_FLAGS) --target=aarch64-elf -ffreestanding -nostdinc \
 	-mcpu=cortex-a72 -mgeneral-regs-only -mno-unaligned-access
-KERNEL_LDFLAGS = -m aarch64elf -nostdlib -T link.ld --strip-all
+KERNEL_LDFLAGS = -m aarch64elf -nostdlib -T link.ld
 
 USER_CC = clang
 # sos defines its own malloc, memcpy, etc. Hidden visibility stops the host's libc from using them.

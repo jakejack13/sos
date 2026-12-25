@@ -16,4 +16,10 @@ pid_t scheduler_spawn(struct program *p, int argc, char **argv);
  * or -1 if there is no such process */
 unsigned int scheduler_wait(pid_t pid);
 
+/** Ends the current process with the given exit code. Never returns */
+void scheduler_exit(int code);
+
+/** Returns the process that is currently running. The kernel's own process has pid 0 */
+struct process *scheduler_current();
+
 #endif //_SCHEDULER_H_
