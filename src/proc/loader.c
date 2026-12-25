@@ -25,14 +25,19 @@ struct process *loader_spawn(struct program *p, int argc, char **argv) {
     int pid = find_empty_proc();
     if (pid == -1) return NULL;
 
+    char *stack = page_alloc();
+    if (stack == NULL) return NULL;
+
     struct process *proc = &processes[pid];
     proc->pid = pid;
     proc->program = p;
-    proc->stack_start = page_alloc() + PAGE_SIZE;
+    proc->stack_start = stack + PAGE_SIZE;
     proc->stack_size = PAGE_SIZE;
     proc->sp = proc->stack_start;
     proc->argc = argc;
     proc->argv = argv;
+    proc->waiting = 0;
+    proc->exit_code = 0;
     memset(&proc->heap, 0, sizeof(struct heap_state));
     heap_init(&proc->heap);
     curr_num_proc++;
@@ -48,7 +53,7 @@ struct process *get_process(pid_t pid) {
 
 void loader_free(struct process *p) {
     heap_done(&p->heap);
-    page_free(p->stack_start - PAGE_SIZE);
+    page_free((char *) p->stack_start - PAGE_SIZE);
     p->pid = 0;
     curr_num_proc--;
 }

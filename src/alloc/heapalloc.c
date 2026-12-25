@@ -1,169 +1,168 @@
 #include "alloc/heapalloc.h"
 
-#define POOL_SIZE 16 * 1024 * 1024
+#include "alloc/pagealloc.h"
+#include "stdlib/stdstr.h"
 
-/** Represents a node of metadata that maps to the corresponding element in the pool array */
-struct Node
-{
-  /** The pointer to the corresponding element in the pool array */
-  char *pool_element;
-  /** The amount of space allocated for the appropriate chunk. Should only be used by head nodes. Default value is -1 if not a head */
-  int allocated;
-  /** The index of the corresponding element in the pool array */
-  int index;
-  /** Determines whether the current node is currently allocated or not */
-  bool used;
-  /** Determines whether the current node is the first element of a chunk of allocated memory */
-  bool head;
+/** The number of bytes that each metadata node keeps track of. Every chunk is aligned to this */
+#define UNIT_SIZE 16
+
+/** Represents a node of metadata that maps to the corresponding unit in the heap page's pool */
+struct node {
+    /** The number of units allocated for the chunk. Only used by head nodes, 0 for all others */
+    unsigned short allocated : 14;
+    /** Determines whether the unit is currently allocated or not */
+    unsigned short used : 1;
+    /** Determines whether the unit is the first of a chunk of allocated memory */
+    unsigned short head : 1;
 };
 
-/** The pool of metadata nodes that maps to the pool array */
-static struct Node metadata[POOL_SIZE];
+/** The size of the header at the start of a heap page, excluding the metadata */
+#define HEADER_SIZE 16
 
-/** The pool of memory that can be accessed by the global allocator */
-static char pool[POOL_SIZE];
+/** The number of units in the pool of a heap page */
+#define NUM_UNITS ((PAGE_SIZE - HEADER_SIZE) / (UNIT_SIZE + sizeof(struct node)))
 
-/** Initializes the global allocator */
-static void global_init()
-{
-  for (int i = 0; i < POOL_SIZE; i++)
-  {
-    metadata[i].pool_element = &pool[i];
-    metadata[i].used = false;
-    metadata[i].head = false;
-    metadata[i].allocated = -1;
-    metadata[i].index = i;
-  }
+/** A page of a heap. The metadata is kept apart from the pool of memory that is handed out */
+struct heap_page {
+    /** The next page in the same heap */
+    struct heap_page *next;
+    /** The metadata nodes that map to the units of the pool */
+    struct node metadata[NUM_UNITS] __attribute__((aligned(HEADER_SIZE)));
+    /** The memory that is handed out by the allocator */
+    char pool[NUM_UNITS][UNIT_SIZE] __attribute__((aligned(UNIT_SIZE)));
+};
+
+_Static_assert(sizeof(struct heap_page) <= PAGE_SIZE, "a heap page must fit in a page");
+_Static_assert(NUM_UNITS < (1 << 14), "a chunk's size must fit in its node");
+
+/** Returns the number of units needed to hold the given number of bytes */
+static size_t to_units(size_t size) {
+    return size / UNIT_SIZE + (size % UNIT_SIZE != 0);
 }
 
-/** Finds corresponding metadata node to a given pool element */
-static struct Node *find_element(void *p)
-{
-  struct Node *element = NULL;
-  for (int i = 0; i < POOL_SIZE; i++)
-  {
-    if (metadata[i].pool_element == p)
-    {
-      element = metadata + i;
-      return element;
+/** Adds a new page to the heap. Returns NULL if there are no pages left */
+static struct heap_page *grow(struct heap_state *state) {
+    struct heap_page *page = page_alloc(); // zeroed, so every unit starts out unused
+    if (page == NULL) return NULL;
+    page->next = state->page;
+    state->page = page;
+    state->size += PAGE_SIZE;
+    return page;
+}
+
+/** Finds the head node of the chunk that p points to and stores the page that contains it.
+ * Returns NULL if p is not an allocated chunk of this heap */
+static struct node *find_element(struct heap_state *state, void *p, struct heap_page **page) {
+    char *element = p;
+    for (*page = state->page; *page != NULL; *page = (*page)->next) {
+        char *pool = (*page)->pool[0];
+        if (element < pool || element >= pool + sizeof((*page)->pool)) continue;
+        if ((element - pool) % UNIT_SIZE != 0) return NULL;
+        struct node *node = &(*page)->metadata[(element - pool) / UNIT_SIZE];
+        return node->head ? node : NULL;
     }
-  }
-
-  return element;
+    return NULL;
 }
 
-/** Flips a chunk of data's "used" state to the opposite */
-static void switch_state(struct Node *element, size_t size)
-{
-  // Set data to opposite state
-  for (int i = 0; i < size; i++)
-  {
-    if ((element + i)->used)
-      (element + i)->used = false;
-    else
-      (element + i)->used = true;
-  }
-}
-
-/** Finds a chunk in the pool that satisfies the size requirement. Returns the head of the chunk */
-static struct Node *find_space(size_t size)
-{
-  int counter = 0;
-  while (counter < POOL_SIZE)
-  {
-    // Check if current element is head. If so, skip counter by allocated chunk size
-    if ((metadata + counter)->head)
-      counter += (metadata + counter)->allocated;
-
-    // Check if chunk size is enough space
-    bool fits = true;
-    int jump_size = 0; // Amount of bytes to "jump" ahead
-    for (int i = 0; i < size; i++)
-    {
-
-      if ((metadata + counter + i)->used)
-      {
-        fits = false;
-        jump_size = i;
-        break;
-      }
+/** Finds a run of unused units in the page. Returns the first node of the run */
+static struct node *find_space(struct heap_page *page, size_t units) {
+    size_t start = 0;
+    size_t i = 0;
+    while (i < NUM_UNITS) {
+        struct node *node = &page->metadata[i];
+        if (node->used) {
+            // Always the head of a chunk, since chunks are skipped as a whole
+            i += node->allocated;
+            start = i;
+        } else {
+            i++;
+            if (i - start == units) return &page->metadata[start];
+        }
     }
-
-    if (fits)
-      return (metadata + counter);
-    counter += jump_size;
-  }
-  return NULL;
-}
-
-/** Frees a chunk of memory in global memory previous allocated by malloc */
-static int global_free(void *p)
-{
-  struct Node *element = find_element(p);
-  if (element == NULL)
-    return 0;
-  if (!element->head)
-    return 0;
-  else
-  {
-    element->head = false;
-    switch_state(element, element->allocated);
-    return 1;
-  }
-}
-
-/** Allocates a chunk of memory of the given size in global memory */
-static void *global_malloc(size_t size)
-{
-  struct Node *head = find_space(size);
-  if (head == NULL)
     return NULL;
-  head->allocated = size;
-  head->head = true;
-  switch_state(head, size);
-
-  return head->pool_element;
 }
 
-/** Resizes a chunk of memory in global memory previously allocated by malloc */
-static void *global_realloc(void *p, size_t size)
-{
-  struct Node *old_head = find_element(p);
-  if (old_head == NULL || !old_head->head)
-    return NULL;                      // Check for invalid pointer
-  int old_size = old_head->allocated; // Save allocated size
-  global_free(p);
-
-  struct Node *head = find_space(size);
-  if (head == NULL)
-    return NULL;
-  switch_state(head, size);
-  head->allocated = size;
-  head->head = true;
-  for (int i = 0; i < old_size; i++)
-  {
-    pool[i + head->index] = pool[i + old_head->index];
-  }
-
-  return head->pool_element;
+/** Marks the units as a chunk of allocated memory */
+static void mark_used(struct node *head, size_t units) {
+    for (size_t i = 0; i < units; i++) head[i].used = 1;
+    head->head = 1;
+    head->allocated = units;
 }
 
+/** Marks the units as unused */
+static void mark_unused(struct node *nodes, size_t units) {
+    for (size_t i = 0; i < units; i++) {
+        nodes[i].used = 0;
+        nodes[i].head = 0;
+        nodes[i].allocated = 0;
+    }
+}
 
-void heap_init(struct heap_state *state) {}
+void heap_init(struct heap_state *state) {
+    state->page = NULL;
+    state->size = 0;
+    grow(state);
+}
 
-
-void heap_done(struct heap_state *state) {}
-
+void heap_done(struct heap_state *state) {
+    struct heap_page *page = state->page;
+    while (page != NULL) {
+        struct heap_page *next = page->next;
+        page_free(page);
+        page = next;
+    }
+    state->page = NULL;
+    state->size = 0;
+}
 
 void *heap_malloc(struct heap_state *state, size_t size) {
-    return NULL;
+    size_t units = to_units(size);
+    if (units == 0 || units > NUM_UNITS) return NULL;
+
+    struct heap_page *page = state->page;
+    struct node *head = NULL;
+    while (page != NULL) {
+        head = find_space(page, units);
+        if (head != NULL) break;
+        page = page->next;
+    }
+    if (head == NULL) {
+        page = grow(state);
+        if (page == NULL) return NULL;
+        head = page->metadata;
+    }
+
+    mark_used(head, units);
+    return page->pool[head - page->metadata];
 }
 
-
 void *heap_realloc(struct heap_state *state, void *p, size_t size) {
-    return NULL;
+    if (p == NULL) return heap_malloc(state, size);
+
+    struct heap_page *page;
+    struct node *head = find_element(state, p, &page);
+    if (head == NULL) return NULL;
+
+    size_t units = to_units(size);
+    size_t old_units = head->allocated;
+    if (units == 0) return NULL;
+    if (units <= old_units) {
+        mark_unused(head + units, old_units - units);
+        head->allocated = units;
+        return p;
+    }
+
+    void *resized = heap_malloc(state, size);
+    if (resized == NULL) return NULL;
+    memcpy(resized, p, old_units * UNIT_SIZE);
+    mark_unused(head, old_units);
+    return resized;
 }
 
 bool heap_free(struct heap_state *state, void *p) {
-    return false;
+    struct heap_page *page;
+    struct node *head = find_element(state, p, &page);
+    if (head == NULL) return false;
+    mark_unused(head, head->allocated);
+    return true;
 }

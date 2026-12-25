@@ -13,7 +13,7 @@ static struct process kernel_proc;
 static struct queue runnable;
 /** The set of processes currently waiting on another process to finish */
 static struct queue waiting;
-/** The set of processes that have already terminated */
+/** The set of processes that have terminated but have not been waited for */
 static struct queue terminated;
 /** The process that is currently running */
 static struct process *current;
@@ -29,59 +29,84 @@ void scheduler_init() {
     current = &kernel_proc;
 }
 
-/** Cleans up memory of the terminated processes */
-static void clean_terminated() {
-    while (!queue_empty(&terminated)) {
-        struct process *proc = queue_dequeue(&terminated);
-        loader_free(proc);
-    }
+/** Switches to the given process, saving the current one */
+static void switch_to(struct process *next) {
+    struct process *previous = current;
+    current = next;
+    current_heap = &next->heap;
+    ctx_switch(&previous->sp, next->sp);
 }
 
-/** Ends a process and generates an exit code */
+/** Frees the terminated process with the given pid and stores its exit code.
+ * Returns false if there is no such process */
+static bool reap(pid_t pid, int *code) {
+    bool found = false;
+    size_t num_terminated = queue_size(&terminated);
+    for (size_t i = 0; i < num_terminated; i++) {
+        struct process *proc = queue_dequeue(&terminated);
+        if (proc->pid == pid) {
+            *code = proc->exit_code;
+            loader_free(proc);
+            found = true;
+        } else {
+            queue_enqueue(&terminated, proc);
+        }
+    }
+    return found;
+}
+
+/** Ends the current process with the given exit code */
 static void process_exit(int code) {
+    // The queues outlive this process, so their nodes must live on the kernel's heap
+    current_heap = &kernel_proc.heap;
+    current->exit_code = code;
     queue_enqueue(&terminated, current);
     size_t num_waiting = queue_size(&waiting);
-    for (int i = 0; i < num_waiting; i++) {
+    for (size_t i = 0; i < num_waiting; i++) {
         struct process *proc = queue_dequeue(&waiting);
         if (proc->waiting == current->pid) {
-            proc->waiting = code;
             queue_enqueue(&runnable, proc);
         } else {
             queue_enqueue(&waiting, proc);
         }
     }
-    struct process *previous = current;
-    struct process *next = queue_dequeue(&runnable);
-    current = next;
-    current_heap = &current->heap;
-    ctx_switch(&previous->sp, next->sp);
+    switch_to(queue_dequeue(&runnable));
 }
 
 void ctx_entry() {
-    clean_terminated();
     int code = (current->program->main)(current->argc, current->argv);
     process_exit(code);
 }
 
-pid_t scheduler_spawn(struct program *p, int argv, char **argc) {
-    struct process *proc = loader_spawn(p, argv, argc);
+pid_t scheduler_spawn(struct program *p, int argc, char **argv) {
+    struct process *proc = loader_spawn(p, argc, argv);
+    if (proc == NULL) return 0;
+    // The process may be gone by the time this one runs again
+    pid_t pid = proc->pid;
+
+    current_heap = &kernel_proc.heap;
     queue_enqueue(&runnable, current);
+    struct process *previous = current;
     current = proc;
-    current_heap = &current->heap;
-    ctx_start(&current->sp,proc->sp);
-    return proc->pid;
+    current_heap = &proc->heap;
+    ctx_start(&previous->sp, proc->sp);
+    return pid;
 }
 
 unsigned int scheduler_wait(pid_t pid) {
-    struct process *temp = current;
-    struct process *next = queue_dequeue(&runnable);
-    if (next == NULL) return -1;
-    current->waiting = pid;
-    queue_enqueue(&waiting, current);
-    current = next;
+    int code = -1;
+    current_heap = &kernel_proc.heap;
+    if (!reap(pid, &code) && pid != current->pid && get_process(pid) != NULL) {
+        struct process *next = queue_dequeue(&runnable);
+        if (next != NULL) {
+            current->waiting = pid;
+            queue_enqueue(&waiting, current);
+            switch_to(next);
+            current->waiting = 0;
+            current_heap = &kernel_proc.heap;
+            reap(pid, &code);
+        }
+    }
     current_heap = &current->heap;
-    ctx_switch(&temp->sp,current->sp);
-    unsigned int result = current->waiting;
-    current->waiting = 0;
-    return result;
+    return code;
 }

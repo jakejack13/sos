@@ -25,17 +25,13 @@ _start:
     sub     w2, w2, #1
     cbnz    w2, 3b               // Loop if non-zero
 
-    // Clean page space (in case of residual bootloader symbols)
-    ldr     x1, =__pagespace_start   // Start address
-    ldr     w2, =__pagespace_size    // Size of the section
-4:  cbz     w2, 5f              // Quit loop if zero
-    str     xzr, [x1], #8
-    sub     w2, w2, #1
-    cbnz    w2, 4b              // Loop is non-zero
-
     // Jump to our main() routine in C (make sure it doesn't return)
-5:  bl      main
+4:  bl      main
     // In case it does return, halt the master core too
     b       1b
 
+#endif
+
+#ifdef __linux__
+    .section .note.GNU-stack,"",%progbits
 #endif

@@ -29,4 +29,5 @@ int main() {
         printc(getc());
     }
 #endif
+    return 0;
 }
