@@ -16,16 +16,26 @@ wait_for() {
 }
 
 wait_for 'sos> '
+printf 'uptime\r' >&3
+wait_for seconds
+sleep 2
+printf 'uptime\r' >&3
 # \177 is what the backspace key sends. The one at the start has nothing to erase
 printf 'helloworld\r\177echo one  twp\177o\rnope\rcrash\recho still here\rexit\r' >&3
 wait_for Goodbye
 kill $qemu
 rm serial.in
 cat serial.log
-# The addresses in a crash message depend on the compiler
-sed -E 's/^(  (instruction|called from|stack): +)0x[0-9a-f]+/\1ADDRESS/' serial.log >serial.actual
+# The two uptimes must be at least two seconds apart, but not wildly more even on a slow machine
+awk '/^Up / { n++; gap = $2 - last; last = $2 } END { exit !(n == 2 && gap >= 1.9 && gap <= 20) }' serial.log || {
+    echo 'The timer is wrong'
+    exit 1
+}
+# The uptimes depend on the machine, and the addresses in a crash message on the compiler
+sed -E 's/^(  (instruction|called from|stack): +)0x[0-9a-f]+/\1ADDRESS/; s/^Up [0-9]+\.[0-9]{2} /Up TIME /' serial.log >serial.actual
 {
     printf 'Welcome to sos! Type help to see what you can run\r\n'
+    printf 'sos> uptime\r\nUp TIME seconds\r\nsos> uptime\r\nUp TIME seconds\r\n'
     printf 'sos> helloworld\r\nHello, world!\r\n'
     printf 'sos> echo one  twp\b \bo\r\none two\r\n'
     printf 'sos> nope\r\nnope: not found\r\n'

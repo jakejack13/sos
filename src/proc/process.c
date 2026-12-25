@@ -10,6 +10,8 @@ static struct program programs[] = {
 #ifndef USER
     // As a normal program, the host would end all of sos
     { .name = "crash", .main = crash_main },
+    // Needs the kernel's timer
+    { .name = "uptime", .main = uptime_main },
 #endif
 };
 

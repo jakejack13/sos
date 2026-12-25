@@ -14,6 +14,14 @@
     b exception_entry
 .endm
 
+/* Interrupts resume the code they interrupted, so they use its stack. Unlike the exception stack, that
+ * lets another process run before this one is resumed */
+.macro interrupt_vector
+    .balign 128
+    msr spsel, #0
+    b interrupt_entry
+.endm
+
     .text
     .global exception_init
 exception_init:
@@ -32,7 +40,9 @@ exception_init:
 
     .balign 2048
 vectors:
-    .irp kind, 0, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15
+    vector 0
+    interrupt_vector
+    .irp kind, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15
     vector \kind
     .endr
 
@@ -70,6 +80,39 @@ exception_entry:
     ldr x2, [sp, #248]
     msr sp_el0, x2
     add sp, sp, #FRAME_SIZE
+    eret
+
+/* Only saves the registers that C functions may change */
+interrupt_entry:
+    sub sp, sp, #176
+    stp x0, x1, [sp]
+    stp x2, x3, [sp, #16]
+    stp x4, x5, [sp, #32]
+    stp x6, x7, [sp, #48]
+    stp x8, x9, [sp, #64]
+    stp x10, x11, [sp, #80]
+    stp x12, x13, [sp, #96]
+    stp x14, x15, [sp, #112]
+    stp x16, x17, [sp, #128]
+    stp x18, x30, [sp, #144]
+    mrs x0, elr_el1
+    mrs x1, spsr_el1
+    stp x0, x1, [sp, #160]
+    bl interrupt_handle
+    ldp x0, x1, [sp, #160]
+    msr elr_el1, x0
+    msr spsr_el1, x1
+    ldp x18, x30, [sp, #144]
+    ldp x16, x17, [sp, #128]
+    ldp x14, x15, [sp, #112]
+    ldp x12, x13, [sp, #96]
+    ldp x10, x11, [sp, #80]
+    ldp x8, x9, [sp, #64]
+    ldp x6, x7, [sp, #48]
+    ldp x4, x5, [sp, #32]
+    ldp x2, x3, [sp, #16]
+    ldp x0, x1, [sp]
+    add sp, sp, #176
     eret
 
     .bss
