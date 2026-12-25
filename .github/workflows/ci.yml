@@ -26,6 +26,8 @@ jobs:
         run: .github/boot-test.sh
 
   macos:
+    # GitHub is often short of Macs and cancels the job, so main relies on the run from the pull request
+    if: github.event_name == 'pull_request'
     runs-on: macos-latest
     timeout-minutes: 15
     steps:
