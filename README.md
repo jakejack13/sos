@@ -14,6 +14,8 @@ Goodbye
 
 `help` lists the programs and `exit` stops sos. To add a program, write its entrypoint in `src/apps/`, declare it in `include/apps/apps.h` and add it to the list in `src/proc/process.c`.
 
+End a line with `&` to run a program in the background and get the prompt back right away. On the Raspberry Pi, `spin &` runs a program that never ends, and the shell keeps working. There is no way to stop a running program yet, so without the `&` it holds the shell until you restart sos.
+
 ## Running it as a normal program
 This needs `clang` and `make`, on macOS or Linux (64-bit Intel or ARM):
 ```
@@ -44,7 +46,7 @@ If a program crashes, sos prints what went wrong and where, ends the program and
 To see which function an address in the message belongs to, look it up in the build that crashed: `llvm-symbolizer --obj=kernel8.elf 0x80a40`.
 
 ## Interrupts
-Devices can interrupt the running code to ask for attention. `interrupt_register` in `include/interrupt/interrupt.h` sets the function that handles an interrupt. So far only the timer uses it, 100 times a second. The `uptime` program shows how long the timer has been running.
+Devices can interrupt the running code to ask for attention. `interrupt_register` in `include/interrupt/interrupt.h` sets the function that handles an interrupt. So far only the timer uses it, 100 times a second. Each time, sos switches to the next process that is ready to run, so one that never ends cannot hold up the others. The `uptime` program shows how long the timer has been running.
 
 ## Configuration
 `include/config.h` selects what sos does after booting.

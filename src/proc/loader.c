@@ -21,6 +21,27 @@ static int find_empty_proc() {
     return -1;
 }
 
+/** Copies the command line arguments to the heap of the process. Returns false if they do not fit */
+static bool copy_args(struct process *proc, int argc, char **argv) {
+    proc->argc = argc;
+    proc->argv = NULL;
+    if (argv == NULL) return true;
+
+    size_t size = argc * sizeof(char *);
+    for (int i = 0; i < argc; i++) size += strlen(argv[i]) + 1;
+    proc->argv = heap_malloc(&proc->heap, size);
+    if (proc->argv == NULL) return argc == 0;
+
+    char *string = (char *) &proc->argv[argc];
+    for (int i = 0; i < argc; i++) {
+        size_t length = strlen(argv[i]) + 1;
+        memcpy(string, argv[i], length);
+        proc->argv[i] = string;
+        string += length;
+    }
+    return true;
+}
+
 struct process *loader_spawn(struct program *p, int argc, char **argv) {
     int pid = find_empty_proc();
     if (pid == -1) return NULL;
@@ -34,13 +55,17 @@ struct process *loader_spawn(struct program *p, int argc, char **argv) {
     proc->stack_start = stack + PAGE_SIZE;
     proc->stack_size = PAGE_SIZE;
     proc->sp = proc->stack_start;
-    proc->argc = argc;
-    proc->argv = argv;
     proc->waiting = 0;
     proc->exit_code = 0;
+    proc->detached = false;
     memset(&proc->heap, 0, sizeof(struct heap_state));
     heap_init(&proc->heap);
     curr_num_proc++;
+
+    if (!copy_args(proc, argc, argv)) {
+        loader_free(proc);
+        return NULL;
+    }
 
     return proc;
 }

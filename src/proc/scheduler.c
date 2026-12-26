@@ -1,6 +1,7 @@
 #include "proc/scheduler.h"
 #include "proc/context.h"
 
+#include "interrupt/interrupt.h"
 #include "lib/queue.h"
 #include "proc/loader.h"
 #include "stdlib/stdalloc.h"
@@ -9,6 +10,9 @@
 
 /** The kernel process */
 static struct process kernel_proc;
+/** The heap for the nodes of the queues below. Processes can be interrupted while they are changing their own heap,
+ * so the queues cannot share the heap of any process, including the kernel's */
+static struct heap_state queue_heap;
 /** The FIFO queue of runnable processes */
 static struct queue runnable;
 /** The set of processes currently waiting on another process to finish */
@@ -17,11 +21,18 @@ static struct queue waiting;
 static struct queue terminated;
 /** The process that is currently running */
 static struct process *current;
+/** Whether the current process has used up its turn */
+static bool switch_due;
+
+// Interrupts must be disabled while using any of the above, since they can switch to another process
 
 void scheduler_init() {
     queue_init(&runnable);
     queue_init(&waiting);
     queue_init(&terminated);
+    memset(&queue_heap, 0, sizeof(struct heap_state));
+    heap_init(&queue_heap);
+    switch_due = false;
     kernel_proc.pid = 0;
     memset(&kernel_proc.heap, 0, sizeof(struct heap_state));
     heap_init(&kernel_proc.heap);
@@ -34,6 +45,7 @@ static void switch_to(struct process *next) {
     struct process *previous = current;
     current = next;
     current_heap = &next->heap;
+    switch_due = false;
     ctx_switch(&previous->sp, next->sp);
 }
 
@@ -55,9 +67,22 @@ static bool reap(pid_t pid, int *code) {
     return found;
 }
 
+/** Frees all detached processes that have terminated */
+static void reap_detached() {
+    size_t num_terminated = queue_size(&terminated);
+    for (size_t i = 0; i < num_terminated; i++) {
+        struct process *proc = queue_dequeue(&terminated);
+        if (proc->detached) {
+            loader_free(proc);
+        } else {
+            queue_enqueue(&terminated, proc);
+        }
+    }
+}
+
 void scheduler_exit(int code) {
-    // The queues outlive this process, so their nodes must live on the kernel's heap
-    current_heap = &kernel_proc.heap;
+    interrupt_disable(); // for good, as this process never runs again
+    current_heap = &queue_heap;
     current->exit_code = code;
     queue_enqueue(&terminated, current);
     size_t num_waiting = queue_size(&waiting);
@@ -73,6 +98,7 @@ void scheduler_exit(int code) {
 }
 
 void ctx_entry() {
+    interrupt_enable(); // the scheduler disabled them before switching to this process
     int code = (current->program->main)(current->argc, current->argv);
     scheduler_exit(code);
 }
@@ -82,23 +108,32 @@ struct process *scheduler_current() {
 }
 
 pid_t scheduler_spawn(struct program *p, int argc, char **argv) {
+    bool enabled = interrupt_disable();
+    current_heap = &queue_heap;
+    reap_detached();
     struct process *proc = loader_spawn(p, argc, argv);
-    if (proc == NULL) return 0;
+    if (proc == NULL) {
+        current_heap = &current->heap;
+        interrupt_restore(enabled);
+        return 0;
+    }
     // The process may be gone by the time this one runs again
     pid_t pid = proc->pid;
 
-    current_heap = &kernel_proc.heap;
     queue_enqueue(&runnable, current);
     struct process *previous = current;
     current = proc;
     current_heap = &proc->heap;
+    switch_due = false;
     ctx_start(&previous->sp, proc->sp);
+    interrupt_restore(enabled);
     return pid;
 }
 
 unsigned int scheduler_wait(pid_t pid) {
     int code = -1;
-    current_heap = &kernel_proc.heap;
+    bool enabled = interrupt_disable();
+    current_heap = &queue_heap;
     if (!reap(pid, &code) && pid != current->pid && get_process(pid) != NULL) {
         struct process *next = queue_dequeue(&runnable);
         if (next != NULL) {
@@ -106,10 +141,29 @@ unsigned int scheduler_wait(pid_t pid) {
             queue_enqueue(&waiting, current);
             switch_to(next);
             current->waiting = 0;
-            current_heap = &kernel_proc.heap;
+            current_heap = &queue_heap;
             reap(pid, &code);
         }
     }
     current_heap = &current->heap;
+    interrupt_restore(enabled);
     return code;
+}
+
+void scheduler_detach(pid_t pid) {
+    bool enabled = interrupt_disable();
+    struct process *proc = get_process(pid);
+    if (proc != NULL) proc->detached = true;
+    interrupt_restore(enabled);
+}
+
+void scheduler_tick() {
+    switch_due = true;
+}
+
+void scheduler_switch_if_due() {
+    if (!switch_due || queue_empty(&runnable)) return;
+    current_heap = &queue_heap;
+    queue_enqueue(&runnable, current);
+    switch_to(queue_dequeue(&runnable));
 }

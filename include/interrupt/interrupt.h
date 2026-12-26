@@ -3,6 +3,8 @@
 #ifndef _INTERRUPT_H_
 #define _INTERRUPT_H_
 
+#include "stdlib/stdtypes.h"
+
 /** The number of interrupts that are private to a processor core. Others are not supported yet */
 #define NUM_INTERRUPTS 32
 
@@ -15,5 +17,12 @@ void interrupt_register(unsigned int id, void (*handler)());
 
 /** Enables interrupts on this core */
 void interrupt_enable();
+
+/** Disables interrupts on this core, so that no other process can run until they are restored.
+ * Returns whether they were enabled, to pass to interrupt_restore */
+bool interrupt_disable();
+
+/** Enables interrupts again if they were enabled before the matching call to interrupt_disable */
+void interrupt_restore(bool enabled);
 
 #endif //_INTERRUPT_H_

@@ -1,6 +1,7 @@
 #include "alloc/pagealloc.h"
 
 #include "config.h"
+#include "interrupt/interrupt.h"
 #include "stdlib/stdstr.h"
 
 #ifdef USER
@@ -39,17 +40,17 @@ void page_init() {
 }
 
 void *page_alloc() {
-    void *page;
+    void *page = NULL;
+    bool enabled = interrupt_disable();
     if (free_pages != NULL) {
         page = free_pages;
         free_pages = free_pages->next;
     } else if (ps_used + PAGE_SIZE <= ps_size) {
         page = pagespace + ps_used;
         ps_used += PAGE_SIZE;
-    } else {
-        return NULL;
     }
-    memset(page, 0, PAGE_SIZE);
+    interrupt_restore(enabled);
+    if (page != NULL) memset(page, 0, PAGE_SIZE);
     return page;
 }
 
@@ -59,7 +60,9 @@ bool page_free(void *p) {
     if ((page - pagespace) % PAGE_SIZE != 0) return false;
 
     struct free_page *freed = p;
+    bool enabled = interrupt_disable();
     freed->next = free_pages;
     free_pages = freed;
+    interrupt_restore(enabled);
     return true;
 }

@@ -21,7 +21,7 @@ wait_for seconds
 sleep 2
 printf 'uptime\r' >&3
 # \177 is what the backspace key sends. The one at the start has nothing to erase
-printf 'helloworld\r\177echo one  twp\177o\rnope\rcrash\recho still here\rexit\r' >&3
+printf 'helloworld\r\177echo one  twp\177o\rnope\rcrash\recho still here\rspin &\rspin&\recho not stuck\rexit\r' >&3
 wait_for Goodbye
 kill $qemu
 rm serial.in
@@ -43,5 +43,6 @@ sed -E 's/^(  (instruction|called from|stack): +)0x[0-9a-f]+/\1ADDRESS/; s/^Up [
     printf '  address:     0x1\r\n  instruction: ADDRESS\r\n  called from: ADDRESS\r\n'
     printf '  stack:       ADDRESS\r\n  syndrome:    0x96000021\r\n'
     printf 'sos> echo still here\r\nstill here\r\n'
+    printf 'sos> spin &\r\nsos> spin&\r\nsos> echo not stuck\r\nnot stuck\r\n'
     printf 'sos> exit\r\nGoodbye\r\n'
 } | diff - serial.actual

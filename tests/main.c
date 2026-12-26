@@ -197,6 +197,44 @@ static void test_processes() {
     }
 }
 
+/** The order in which the processes of test_switching took their turns */
+static char turns[7];
+static int num_turns;
+
+static int turns_main(int argc, char **argv) {
+    for (int i = 0; i < 3; i++) {
+        turns[num_turns++] = argv[0][0];
+        scheduler_switch_if_due(); // not due yet
+        scheduler_tick();
+        scheduler_switch_if_due();
+    }
+    return 0;
+}
+
+static struct program turns_program = { .name = "turns", .main = turns_main };
+
+static void test_switching() {
+    // Processes get their own copy of the arguments, so these can change while they run
+    char name[] = "a";
+    char *argv[] = { name };
+    pid_t a = scheduler_spawn(&turns_program, 1, argv);
+    name[0] = 'b';
+    pid_t b = scheduler_spawn(&turns_program, 1, argv);
+    name[0] = 'c';
+    CHECK(scheduler_wait(a) == 0);
+    CHECK(scheduler_wait(b) == 0);
+    CHECK(num_turns == 6 && memcmp(turns, "ababab", 6) == 0);
+}
+
+/** Runs more detached processes than there are process slots */
+static void test_detached() {
+    for (int i = 0; i < 5000; i++) {
+        pid_t pid = scheduler_spawn(&child, i, NULL);
+        CHECK(pid != 0);
+        scheduler_detach(pid);
+    }
+}
+
 static void test_shell() {
     CHECK(program_search("echo", 4) == program_get(1));
     CHECK(program_search("echoes", 4) == program_get(1)); // only the first 4 characters count
@@ -206,6 +244,8 @@ static void test_shell() {
     CHECK(shell_run("", 0) == 0);
     CHECK(shell_run("  \t", 3) == 0);
     CHECK(shell_run("helloworld and more", 10) == 0); // prints Hello, world!
+    CHECK(shell_run("helloworld &", 12) == 0); // prints Hello, world!
+    CHECK(shell_run(" & ", 3) == 0);
     CHECK(shell_run("missing", 7) == -1); // prints missing: not found
     size_t heap_size = current_heap->size;
     for (int i = 0; i < 5000; i++) CHECK(shell_run(" ", 1) == 0);
@@ -225,6 +265,8 @@ int main() {
     test_calloc();
     test_map();
     test_processes();
+    test_switching();
+    test_detached();
     test_shell();
 
     prints(failures == 0 ? "All tests passed\n" : "Some tests failed\n");
