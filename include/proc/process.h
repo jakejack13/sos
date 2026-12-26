@@ -44,6 +44,8 @@ struct process {
     int exit_code;
     /** Whether this process is freed once it terminates, instead of when another process waits for it */
     bool detached;
+    /** Whether this process has been interrupted and must end the next time it runs */
+    bool interrupted;
 };
 
 /** Searches for and returns the program with the given name, or NULL if there is none */

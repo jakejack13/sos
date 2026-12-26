@@ -226,6 +226,61 @@ static void test_switching() {
     CHECK(num_turns == 6 && memcmp(turns, "ababab", 6) == 0);
 }
 
+/** Set if a process kept running after it was interrupted */
+static bool survived;
+
+/** Takes a turn, like the timer would make it do */
+static void take_turn() {
+    scheduler_tick();
+    scheduler_switch_if_due();
+}
+
+/** Never ends by itself, but gives up after a while so that a failure does not hang the tests */
+static int endless_main(int argc, char **argv) {
+    for (int i = 0; i < 100; i++) take_turn();
+    survived = true;
+    return 0;
+}
+
+static struct program endless = { .name = "endless", .main = endless_main };
+
+/** Waits for a process that never ends */
+static int waiter_main(int argc, char **argv) {
+    scheduler_wait(scheduler_spawn(&endless, 0, NULL));
+    take_turn();
+    survived = true;
+    return 0;
+}
+
+static struct program waiter = { .name = "waiter", .main = waiter_main };
+
+static void test_interrupting() {
+    CHECK(!scheduler_interrupt_foreground());
+    survived = false;
+    pid_t pid = scheduler_spawn_foreground(&endless, 0, NULL);
+    CHECK(scheduler_interrupt_foreground());
+    CHECK(scheduler_wait(pid) == INTERRUPTED_EXIT_CODE);
+    CHECK(!survived);
+    CHECK(!scheduler_interrupt_foreground()); // it has ended
+
+    pid = scheduler_spawn_foreground(&waiter, 0, NULL);
+    take_turn(); // lets it start waiting
+    CHECK(scheduler_interrupt_foreground());
+    CHECK(scheduler_wait(pid) == INTERRUPTED_EXIT_CODE);
+    CHECK(!survived);
+
+    // Processes in the background are left alone
+    pid = scheduler_spawn(&endless, 0, NULL);
+    CHECK(!scheduler_interrupt_foreground());
+    CHECK(scheduler_wait(pid) == 0);
+    CHECK(survived);
+
+    // A process that ended by itself is not in the foreground anymore
+    pid = scheduler_spawn_foreground(&child, 5, NULL);
+    CHECK(!scheduler_interrupt_foreground());
+    CHECK(scheduler_wait(pid) == 5);
+}
+
 /** Runs more detached processes than there are process slots */
 static void test_detached() {
     for (int i = 0; i < 5000; i++) {
@@ -266,6 +321,7 @@ int main() {
     test_map();
     test_processes();
     test_switching();
+    test_interrupting();
     test_detached();
     test_shell();
 

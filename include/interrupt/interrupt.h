@@ -5,8 +5,8 @@
 
 #include "stdlib/stdtypes.h"
 
-/** The number of interrupts that are private to a processor core. Others are not supported yet */
-#define NUM_INTERRUPTS 32
+/** The number of interrupts that the interrupt controller supports */
+#define NUM_INTERRUPTS 256
 
 /** Initializes the interrupt controller. No interrupts arrive until they are enabled */
 void interrupt_init();
@@ -24,5 +24,8 @@ bool interrupt_disable();
 
 /** Enables interrupts again if they were enabled before the matching call to interrupt_disable */
 void interrupt_restore(bool enabled);
+
+/** Sleeps until an interrupt arrives. If interrupts are disabled, its handler runs once they are enabled */
+void interrupt_wait();
 
 #endif //_INTERRUPT_H_

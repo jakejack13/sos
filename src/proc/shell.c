@@ -71,7 +71,7 @@ static int run_command(int argc, char **argv, bool background) {
         prints(": not found\n");
         return -1;
     }
-    pid_t pid = scheduler_spawn(p, argc, argv);
+    pid_t pid = background ? scheduler_spawn(p, argc, argv) : scheduler_spawn_foreground(p, argc, argv);
     if (pid == 0) {
         prints("Failed to start program\n");
         return -1;
