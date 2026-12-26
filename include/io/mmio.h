@@ -13,4 +13,8 @@ void mmio_write(long reg, unsigned int val);
 /** Read a value from the MMIO register at the memory address */
 unsigned int mmio_read(long reg);
 
+/** Finishes all reads and writes of memory and devices before any that come after this.
+ * Needed when a device uses the same memory as sos */
+void mmio_barrier();
+
 #endif // _MMIO_H_

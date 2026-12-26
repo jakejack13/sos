@@ -12,7 +12,7 @@ sos> exit
 Goodbye
 ```
 
-`help` lists the programs and `exit` stops sos. To add a program, write its entrypoint in `src/apps/`, declare it in `include/apps/apps.h` and add it to the list in `src/proc/process.c`.
+`help` lists the programs and `exit` stops sos. To add a program called `name`, write its entrypoint `name_main` in `src/apps/name.c`, declare it in `include/apps/apps.h`, and add it to the lists in `src/proc/process.c` and `src/proc/images.S`.
 
 End a line with `&` to run a program in the background and get the prompt back right away. On the Raspberry Pi, `spin &` runs a program that never ends, and the shell keeps working.
 
@@ -43,9 +43,16 @@ On a real Raspberry Pi 4, copy `kernel8.img` to the boot partition of an SD card
 If the tools are not found, pass their directory: `make kernel LLVMPATH=/path/to/llvm/bin`.
 
 ### When something crashes
-If a program crashes, sos prints what went wrong and where, ends the program and goes back to the shell. The `crash` program shows this. If the kernel itself crashes, sos prints the same details and stops.
+If a program crashes, sos prints what went wrong and where, ends the program and goes back to the shell. The `crash` program shows this, and `crash help` lists the ways it can crash. If the kernel itself crashes, sos prints the same details and stops.
 
-To see which function an address in the message belongs to, look it up in the build that crashed: `llvm-symbolizer --obj=kernel8.elf 0x80a40`.
+To see which function an address in the message belongs to, look it up in the build that crashed: `llvm-symbolizer --obj=kernel8.elf 0x80a40` for the kernel, or `--obj=build/programs/crash.elf` for a program.
+
+## Memory protection
+On the Raspberry Pi, a program can only use its own memory, so a faulty one cannot damage the kernel or other programs. If it tries, it crashes and the rest of sos keeps running. This does not apply when sos runs as a normal program.
+
+Each program is built separately from the kernel, with its own copy of the standard library, and runs without the processor's privileges. Each process has its own address space, laid out in `include/alloc/vm.h`. A program has a 16 KB stack and up to 64 MB of heap. Its code cannot be changed and its data cannot be run as code. The kernel's own memory follows the same rule.
+
+To print, read input or get more memory, a program asks the kernel with a system call. `include/program/syscall.h` lists them, and `src/interrupt/syscall.c` carries them out. A program that calls any other kernel function does not build.
 
 ## Interrupts
 Devices can interrupt the running code to ask for attention. `interrupt_register` in `include/interrupt/interrupt.h` sets the function that handles an interrupt. The timer uses it 100 times a second. Each time, sos switches to the next process that is ready to run, so one that never ends cannot hold up the others. The `uptime` program shows how long the timer has been running.
