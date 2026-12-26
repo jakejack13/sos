@@ -21,6 +21,8 @@ static struct queue waiting;
 static struct queue terminated;
 /** The process that is currently running */
 static struct process *current;
+/** The process that runs in the foreground, or NULL if there is none */
+static struct process *foreground;
 /** Whether the current process has used up its turn */
 static bool switch_due;
 
@@ -33,6 +35,7 @@ void scheduler_init() {
     memset(&queue_heap, 0, sizeof(struct heap_state));
     heap_init(&queue_heap);
     switch_due = false;
+    foreground = NULL;
     kernel_proc.pid = 0;
     memset(&kernel_proc.heap, 0, sizeof(struct heap_state));
     heap_init(&kernel_proc.heap);
@@ -83,6 +86,7 @@ static void reap_detached() {
 void scheduler_exit(int code) {
     interrupt_disable(); // for good, as this process never runs again
     current_heap = &queue_heap;
+    if (current == foreground) foreground = NULL;
     current->exit_code = code;
     queue_enqueue(&terminated, current);
     size_t num_waiting = queue_size(&waiting);
@@ -107,7 +111,7 @@ struct process *scheduler_current() {
     return current;
 }
 
-pid_t scheduler_spawn(struct program *p, int argc, char **argv) {
+static pid_t spawn(struct program *p, int argc, char **argv, bool in_foreground) {
     bool enabled = interrupt_disable();
     current_heap = &queue_heap;
     reap_detached();
@@ -119,6 +123,7 @@ pid_t scheduler_spawn(struct program *p, int argc, char **argv) {
     }
     // The process may be gone by the time this one runs again
     pid_t pid = proc->pid;
+    if (in_foreground) foreground = proc;
 
     queue_enqueue(&runnable, current);
     struct process *previous = current;
@@ -128,6 +133,25 @@ pid_t scheduler_spawn(struct program *p, int argc, char **argv) {
     ctx_start(&previous->sp, proc->sp);
     interrupt_restore(enabled);
     return pid;
+}
+
+pid_t scheduler_spawn(struct program *p, int argc, char **argv) {
+    return spawn(p, argc, argv, false);
+}
+
+pid_t scheduler_spawn_foreground(struct program *p, int argc, char **argv) {
+    return spawn(p, argc, argv, true);
+}
+
+bool scheduler_interrupt_foreground() {
+    if (foreground == NULL) return false;
+    // A waiting process only runs again once the one it waits for has ended, so that one must end too
+    struct process *proc = foreground;
+    while (proc != NULL && !proc->interrupted) {
+        proc->interrupted = true;
+        proc = get_process(proc->waiting);
+    }
+    return true;
 }
 
 unsigned int scheduler_wait(pid_t pid) {
@@ -162,8 +186,22 @@ void scheduler_tick() {
 }
 
 void scheduler_switch_if_due() {
-    if (!switch_due || queue_empty(&runnable)) return;
-    current_heap = &queue_heap;
-    queue_enqueue(&runnable, current);
-    switch_to(queue_dequeue(&runnable));
+    if (switch_due && !queue_empty(&runnable)) {
+        current_heap = &queue_heap;
+        queue_enqueue(&runnable, current);
+        switch_to(queue_dequeue(&runnable));
+    }
+    // Checked last, as it may have happened while the other processes ran
+    if (current->interrupted) scheduler_exit(INTERRUPTED_EXIT_CODE);
+}
+
+void scheduler_yield() {
+    bool enabled = interrupt_disable();
+    if (queue_empty(&runnable)) {
+        interrupt_wait();
+    } else {
+        switch_due = true;
+        scheduler_switch_if_due();
+    }
+    interrupt_restore(enabled);
 }

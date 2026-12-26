@@ -11,6 +11,7 @@ enum gic_addresses {
     GICD_BASE       = 0xFF841000,
     GICD_CTLR       = GICD_BASE + 0x000,
     GICD_ISENABLER  = GICD_BASE + 0x100,
+    GICD_ITARGETSR  = GICD_BASE + 0x800,
     GICC_BASE       = 0xFF842000,
     GICC_CTLR       = GICC_BASE + 0x00,
     GICC_PMR        = GICC_BASE + 0x04,
@@ -20,6 +21,9 @@ enum gic_addresses {
 
 /** The bits of the acknowledge register that hold the interrupt's id */
 #define IAR_ID_MASK 0x3FF
+
+/** Interrupts below this are private to a core. The others come from devices and can go to any core */
+#define FIRST_SHARED_INTERRUPT 32
 
 /** The handler of each interrupt */
 static void (*handlers[NUM_INTERRUPTS])();
@@ -32,7 +36,13 @@ void interrupt_init() {
 
 void interrupt_register(unsigned int id, void (*handler)()) {
     handlers[id] = handler;
-    mmio_write(GICD_ISENABLER, 1u << id); // zeros have no effect
+    if (id >= FIRST_SHARED_INTERRUPT) {
+        // Each register has a byte for each of four interrupts, with a bit for each core. sos only uses core 0
+        long targets = GICD_ITARGETSR + id / 4 * 4;
+        unsigned int shift = id % 4 * 8;
+        mmio_write(targets, (mmio_read(targets) & ~(0xFFu << shift)) | (1u << shift));
+    }
+    mmio_write(GICD_ISENABLER + id / 32 * 4, 1u << id % 32); // zeros have no effect
 }
 
 void interrupt_enable() {
@@ -47,6 +57,10 @@ bool interrupt_disable() {
 
 void interrupt_restore(bool enabled) {
     if (enabled) interrupt_enable();
+}
+
+void interrupt_wait() {
+    __asm__ volatile("dsb sy\n wfi");
 }
 
 /** Called by vectors.S when an interrupt arrives */
@@ -66,6 +80,10 @@ void interrupt_handle() {
 
 // The host's interrupts never reach sos, so processes only switch when they ask to
 
+void interrupt_init() {}
+
+void interrupt_register(unsigned int id, void (*handler)()) {}
+
 void interrupt_enable() {}
 
 bool interrupt_disable() {
@@ -73,5 +91,7 @@ bool interrupt_disable() {
 }
 
 void interrupt_restore(bool enabled) {}
+
+void interrupt_wait() {}
 
 #endif

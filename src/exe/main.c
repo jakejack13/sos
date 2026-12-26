@@ -13,11 +13,11 @@
 /** Initializes all necessary modules */
 void init() {
     stdalloc_init();
+    interrupt_init();
     stdio_init();
     scheduler_init();
 #ifndef USER
     exception_init();
-    interrupt_init();
     timer_init();
     interrupt_enable();
 #endif
