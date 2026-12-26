@@ -3,16 +3,26 @@
 #include "apps/apps.h"
 #include "stdlib/stdstr.h"
 
+#ifdef USER
+#define PROGRAM(id) { .name = #id, .main = id##_main }
+#else
+#define PROGRAM(id) { .name = #id, .image = &id##_image }
+
+// From images.S
+extern const struct program_image helloworld_image, echo_image, crash_image, memtest_image, spin_image, uptime_image;
+#endif
+
 /** The programs available on the system */
 static struct program programs[] = {
-    { .name = "helloworld", .main = helloworld_main },
-    { .name = "echo", .main = echo_main },
+    PROGRAM(helloworld),
+    PROGRAM(echo),
 #ifndef USER
     // As a normal program, the host would end all of sos
-    { .name = "crash", .main = crash_main },
+    PROGRAM(crash),
     // These need the kernel's timer
-    { .name = "spin", .main = spin_main },
-    { .name = "uptime", .main = uptime_main },
+    PROGRAM(memtest),
+    PROGRAM(spin),
+    PROGRAM(uptime),
 #endif
 };
 

@@ -1,5 +1,6 @@
 #include "config.h"
 
+#include "alloc/vm.h"
 #include "stdlib/stdio.h"
 #include "stdlib/stdstr.h"
 #include "interrupt/exception.h"
@@ -18,6 +19,7 @@ void init() {
     scheduler_init();
 #ifndef USER
     exception_init();
+    vm_init();
     timer_init();
     interrupt_enable();
 #endif
