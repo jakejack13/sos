@@ -10,6 +10,8 @@ static struct iostream *iostream;
 void stdio_init() {
     #ifdef USER
     iostream = glibc_iostream();
+    #elif defined(PROGRAM)
+    iostream = syscall_iostream();
     #elif CONFIG_UART_IO
     iostream = uart_iostream();
     #else

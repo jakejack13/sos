@@ -27,6 +27,9 @@ struct iostream {
 /** Returns a UART io stream */
 struct iostream *uart_iostream();
 
+/** Returns an io stream for programs, which asks the kernel to do the work */
+struct iostream *syscall_iostream();
+
 /** Returns a glibc io stream */
 struct iostream *glibc_iostream();
 

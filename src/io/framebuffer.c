@@ -1,5 +1,6 @@
 #include "io/framebuffer.h"
 
+#include "alloc/vm.h"
 #include "io/mmio.h"
 
 //MAILBOX
@@ -58,6 +59,8 @@ static unsigned int mbox_call(unsigned char ch) {
     // Wait until we can write
     while (mmio_read(MBOX_STATUS) & MBOX_FULL);
     
+    mmio_barrier(); // the message must be in memory before the other side looks at it
+
     // Write the address of our buffer to the mailbox with the channel appended
     mmio_write(MBOX_WRITE, r);
 
@@ -66,7 +69,10 @@ static unsigned int mbox_call(unsigned char ch) {
         while (mmio_read(MBOX_STATUS) & MBOX_EMPTY);
 
         // Is it a reply to our message?
-        if (r == mmio_read(MBOX_READ)) return mbox[1]==MBOX_RESPONSE; // Is it successful?
+        if (r == mmio_read(MBOX_READ)) {
+            mmio_barrier();
+            return mbox[1]==MBOX_RESPONSE; // Is it successful?
+        }
            
     }
     return 0;
@@ -130,6 +136,9 @@ void fb_init() {
         pitch = mbox[33];       // Number of bytes per line
         isrgb = mbox[24];       // Pixel order
         fb = (unsigned char *)((long)mbox[28]);
+#ifndef USER
+        vm_map_kernel(mbox[28], mbox[29]);
+#endif
     }
 }
 

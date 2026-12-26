@@ -3,8 +3,10 @@ SECTIONS
 {
     . = 0x80000;     /* Kernel load address for AArch64 */
     PROVIDE(__stack_start = .); /* Stack grows down from kernel code */
-    .text : { KEEP(*(.text.boot)) *(.text .text.* .gnu.linkonce.t*) }
-    .rodata : { *(.rodata .rodata.* .gnu.linkonce.r*) }
+    .text : { KEEP(*(.text.boot)) *(.text .text.* .gnu.linkonce.t*) . = ALIGN(4096); }
+    __text_end = .; /* Each part starts on its own page, so that vm.c can protect it */
+    .rodata : { *(.rodata .rodata.* .gnu.linkonce.r*) . = ALIGN(4096); }
+    __rodata_end = .;
     PROVIDE(_data = .);
     .data : { *(.data .data.* .gnu.linkonce.d*) }
     .bss (NOLOAD) : {

@@ -63,7 +63,6 @@ void interrupt_wait() {
     __asm__ volatile("dsb sy\n wfi");
 }
 
-/** Called by vectors.S when an interrupt arrives */
 void interrupt_handle() {
     unsigned int acknowledged = mmio_read(GICC_IAR);
     unsigned int id = acknowledged & IAR_ID_MASK;

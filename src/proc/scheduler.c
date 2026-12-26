@@ -1,6 +1,8 @@
 #include "proc/scheduler.h"
 #include "proc/context.h"
 
+#include "alloc/vm.h"
+#include "interrupt/exception.h"
 #include "interrupt/interrupt.h"
 #include "lib/queue.h"
 #include "proc/loader.h"
@@ -43,12 +45,21 @@ void scheduler_init() {
     current = &kernel_proc;
 }
 
+/** Makes the given process the current one, along with its memory */
+static void set_current(struct process *proc) {
+    current = proc;
+    current_heap = &proc->heap;
+    switch_due = false;
+#ifndef USER
+    exception_set_stack(proc->stack_start);
+    vm_switch(proc->space);
+#endif
+}
+
 /** Switches to the given process, saving the current one */
 static void switch_to(struct process *next) {
     struct process *previous = current;
-    current = next;
-    current_heap = &next->heap;
-    switch_due = false;
+    set_current(next);
     ctx_switch(&previous->sp, next->sp);
 }
 
@@ -102,9 +113,15 @@ void scheduler_exit(int code) {
 }
 
 void ctx_entry() {
-    interrupt_enable(); // the scheduler disabled them before switching to this process
+    // The scheduler disabled interrupts before switching to this process
+#ifdef USER
+    interrupt_enable();
     int code = (current->program->main)(current->argc, current->argv);
     scheduler_exit(code);
+#else
+    unsigned long entry = current->program->image->entry;
+    exception_enter_program(entry, current->program_sp, current->argc, (unsigned long) current->argv);
+#endif
 }
 
 struct process *scheduler_current() {
@@ -127,9 +144,7 @@ static pid_t spawn(struct program *p, int argc, char **argv, bool in_foreground)
 
     queue_enqueue(&runnable, current);
     struct process *previous = current;
-    current = proc;
-    current_heap = &proc->heap;
-    switch_due = false;
+    set_current(proc);
     ctx_start(&previous->sp, proc->sp);
     interrupt_restore(enabled);
     return pid;

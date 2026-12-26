@@ -21,7 +21,7 @@ _start:
     msr     hcr_el2, x1
     mov     x1, #3                  // EL1 can use the timer
     msr     cnthctl_el2, x1
-    ldr     x1, =0x30D00808         // MMU and caches off, stack alignment checks on
+    ldr     x1, =0x30D00818         // MMU off until vm_init, caches off, stack alignment checks on
     msr     sctlr_el1, x1
     mov     x1, #0x3C4              // EL1 using SP_EL0, with all interrupts masked
     msr     spsr_el2, x1
@@ -29,6 +29,9 @@ _start:
     msr     elr_el2, x1
     eret
 5:  msr     spsel, #0               // SP_EL1 is only for exceptions
+    msr     cntkctl_el1, xzr        // Programs cannot use the timer
+    msr     pmuserenr_el0, xzr      // or the performance counters
+    msr     cpacr_el1, xzr          // or floating point registers, which sos does not save
 
     // Set stack to start below our code
     ldr     x1, =_start

@@ -15,6 +15,10 @@ void interrupt_init();
  * Handlers run with interrupts disabled, on the stack of whichever process was interrupted */
 void interrupt_register(unsigned int id, void (*handler)());
 
+/** Runs the handler of the interrupt that arrived, then switches to another process if that is due.
+ * Called with interrupts disabled */
+void interrupt_handle();
+
 /** Enables interrupts on this core */
 void interrupt_enable();
 

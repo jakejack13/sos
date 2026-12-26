@@ -5,19 +5,22 @@
 
 #include "stdlib/stdtypes.h"
 #include "alloc/heapalloc.h"
+#include "alloc/vm.h"
+#include "program/image.h"
 
 typedef unsigned int pid_t;
 
-/** Definition of a program, which are the text and data sections of an executable */
+/** Definition of a program */
 struct program {
     /** The name of the program */
     const char *name;
-    /** The entrypoint into the program */
+#ifdef USER
+    /** The entrypoint into the program, which is a part of sos */
     int (*main)(int argc, char **argv);
-    /** The start of the data section */
-    void *data;
-    /** The size of the data section */
-    size_t data_size;
+#else
+    /** The program's code and data, built separately from the kernel */
+    const struct program_image *image;
+#endif
 };
 
 /** Definition of a process, which is an instance of a program with a stack and heap */
@@ -28,16 +31,25 @@ struct process {
     struct program *program;
     /** The number of command line arguments into the program */
     int argc;
-    /** The command line arguments into the program */
+    /** The command line arguments into the program, at an address that the program can use */
     char **argv;
-    /** The start of the stack for this process */
+    /** The start of the stack for this process. On the Raspberry Pi, this is the one that the kernel uses while
+     * it does something for the process, and the program has its own */
     void *stack_start;
     /** The size of the stack for this process */
     size_t stack_size;
     /** The stack pointer */
     void *sp;
-    /** The heap for this process */
+    /** The heap for this process. On the Raspberry Pi, the program has its own instead */
     struct heap_state heap;
+#ifndef USER
+    /** The address space of the program, or NULL for the kernel's own process */
+    vm_space space;
+    /** Where the program's stack starts, below its arguments */
+    unsigned long program_sp;
+    /** The address of the next page to add to the program's heap */
+    unsigned long program_heap_end;
+#endif
     /** The pid of the process this process is waiting for, if any*/
     pid_t waiting;
     /** The exit code of this process, once it has terminated */

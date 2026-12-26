@@ -2,6 +2,7 @@
 
 #include "alloc/pagealloc.h"
 #include "alloc/heapalloc.h"
+#include "alloc/vm.h"
 #include "stdlib/stdstr.h"
 
 /** The maximum number of processes that can run on the system */
@@ -21,26 +22,95 @@ static int find_empty_proc() {
     return -1;
 }
 
-/** Copies the command line arguments to the heap of the process. Returns false if they do not fit */
-static bool copy_args(struct process *proc, int argc, char **argv) {
-    proc->argc = argc;
-    proc->argv = NULL;
-    if (argv == NULL) return true;
-
+/** Returns the size of the command line arguments and the array that points to them */
+static size_t args_size(int argc, char **argv) {
     size_t size = argc * sizeof(char *);
     for (int i = 0; i < argc; i++) size += strlen(argv[i]) + 1;
-    proc->argv = heap_malloc(&proc->heap, size);
-    if (proc->argv == NULL) return argc == 0;
+    return size;
+}
 
-    char *string = (char *) &proc->argv[argc];
-    for (int i = 0; i < argc; i++) {
+/** Copies the command line arguments to memory that the program will see at the given address */
+static void copy_args(struct process *proc, char **argv, void *memory, unsigned long address) {
+    unsigned long *pointers = memory;
+    size_t used = proc->argc * sizeof(char *);
+    for (int i = 0; i < proc->argc; i++) {
         size_t length = strlen(argv[i]) + 1;
-        memcpy(string, argv[i], length);
-        proc->argv[i] = string;
-        string += length;
+        memcpy((char *) memory + used, argv[i], length);
+        pointers[i] = address + used;
+        used += length;
+    }
+    proc->argv = (char **) address;
+}
+
+#ifdef USER
+
+/** Gives the process the memory that its program needs. Returns false if there is not enough */
+static bool load(struct process *proc, char **argv) {
+    heap_init(&proc->heap);
+    if (argv == NULL) return true;
+    void *memory = heap_malloc(&proc->heap, args_size(proc->argc, argv));
+    if (memory == NULL) return proc->argc == 0;
+    copy_args(proc, argv, memory, (unsigned long) memory);
+    return true;
+}
+
+/** Frees the memory that the program used */
+static void unload(struct process *proc) {
+    heap_done(&proc->heap);
+}
+
+#else
+
+/** Gives the process its own copy of the program's data and lets it use the shared code and constants.
+ * Returns false if there is not enough memory */
+static bool load_image(struct process *proc) {
+    const struct program_image *image = proc->program->image;
+    const char *page = (const char *) image;
+    for (unsigned long address = image->start; address < image->zeros_end; address += PAGE_SIZE) {
+        if (address < image->constants_end) {
+            if (!vm_share_page(proc->space, address, page, address < image->code_end)) return false;
+        } else {
+            void *copy = vm_add_page(proc->space, address);
+            if (copy == NULL) return false;
+            if (address < image->data_end) memcpy(copy, page, PAGE_SIZE);
+        }
+        page += PAGE_SIZE;
     }
     return true;
 }
+
+/** Gives the process a stack for the program, with the arguments at the start of it.
+ * Returns false if there is not enough memory or if the arguments do not fit in a page */
+static bool load_stack(struct process *proc, char **argv) {
+    char *page = NULL;
+    for (unsigned long offset = PROGRAM_STACK_SIZE; offset > 0; offset -= PAGE_SIZE) {
+        page = vm_add_page(proc->space, PROGRAM_STACK_END - offset);
+        if (page == NULL) return false;
+    }
+    proc->program_sp = PROGRAM_STACK_END;
+    if (argv == NULL) return true;
+
+    size_t size = (args_size(proc->argc, argv) + 15) / 16 * 16; // stacks must stay aligned to 16 bytes
+    if (size > PAGE_SIZE) return false;
+    proc->program_sp -= size;
+    copy_args(proc, argv, page + PAGE_SIZE - size, proc->program_sp); // page is the last one
+    return true;
+}
+
+/** Gives the process the memory that its program needs. Returns false if there is not enough */
+static bool load(struct process *proc, char **argv) {
+    proc->program_heap_end = PROGRAM_HEAP_START;
+    proc->space = vm_create();
+    return proc->space != NULL && load_image(proc) && load_stack(proc, argv);
+}
+
+/** Frees the memory that the program used */
+static void unload(struct process *proc) {
+    if (proc->space != NULL) vm_free(proc->space);
+    proc->space = NULL;
+}
+
+#endif
 
 struct process *loader_spawn(struct program *p, int argc, char **argv) {
     int pid = find_empty_proc();
@@ -52,6 +122,8 @@ struct process *loader_spawn(struct program *p, int argc, char **argv) {
     struct process *proc = &processes[pid];
     proc->pid = pid;
     proc->program = p;
+    proc->argc = argc;
+    proc->argv = NULL;
     proc->stack_start = stack + PAGE_SIZE;
     proc->stack_size = PAGE_SIZE;
     proc->sp = proc->stack_start;
@@ -60,10 +132,9 @@ struct process *loader_spawn(struct program *p, int argc, char **argv) {
     proc->detached = false;
     proc->interrupted = false;
     memset(&proc->heap, 0, sizeof(struct heap_state));
-    heap_init(&proc->heap);
     curr_num_proc++;
 
-    if (!copy_args(proc, argc, argv)) {
+    if (!load(proc, argv)) {
         loader_free(proc);
         return NULL;
     }
@@ -78,7 +149,7 @@ struct process *get_process(pid_t pid) {
 }
 
 void loader_free(struct process *p) {
-    heap_done(&p->heap);
+    unload(p);
     page_free((char *) p->stack_start - PAGE_SIZE);
     p->pid = 0;
     curr_num_proc--;
