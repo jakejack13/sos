@@ -9,9 +9,9 @@ exec 3>serial.in
 
 # Waits until the log contains the given text
 wait_for() {
-    for _ in $(seq 50); do
+    for _ in $(seq 500); do
         grep -q "$1" serial.log && return
-        sleep 1
+        sleep 0.1
     done
 }
 
@@ -54,7 +54,8 @@ wait_for dropped
 printf '\003' >&3
 wait_for 'dropped^C'
 stop_spin stopped
-# These use the same addresses while the others run. Each takes a second, so they end in the order they started
+# These use the same addresses while the others run. Each takes three seconds, so all are typed before the
+# first one prints, and they end in the order they started
 printf 'memtest a &\r' >&3
 wait_for 'memtest a'
 sleep 0.3
