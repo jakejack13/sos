@@ -6,6 +6,9 @@
 #include "stdlib/stdalloc.h"
 #include "stdlib/stdio.h"
 
+/** How long to check for, so that other processes get many turns */
+#define DURATION (3 * TICKS_PER_SECOND)
+
 #define NUM_CHUNKS 64
 #define CHUNK_SIZE 1000
 
@@ -40,8 +43,7 @@ int memtest_main(int argc, char **argv) {
         }
         for (int j = 0; j < CHUNK_SIZE; j++) chunks[i][j] = seed + i;
     }
-    // Long enough for the other processes to get many turns
-    while (ok && timer_ticks() - start < TICKS_PER_SECOND) ok = intact(seed);
+    while (ok && timer_ticks() - start < DURATION) ok = intact(seed);
     prints(ok ? "Memory intact\n" : "Memory was changed by something else\n");
     return ok ? EXIT_SUCCESS : -1;
 }
