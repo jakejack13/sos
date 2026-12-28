@@ -28,13 +28,22 @@ jobs:
   macos:
     # GitHub is often short of Macs and cancels the job, so main relies on the run from the pull request
     if: github.event_name == 'pull_request'
-    runs-on: macos-latest
+    # GitHub does not have enough Apple silicon Macs, and cancels a job that has waited 15 minutes for one.
+    # Its Intel Macs are a separate label with a shorter wait
+    runs-on: macos-26-intel
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
       - name: Install tools
-        run: brew install llvm lld
+        # Homebrew no longer builds the newest LLVM for Intel, and would spend hours compiling it here.
+        # Version 20 is already on the runner
+        run: |
+          brew install llvm@20 lld@20
+          echo "LLVMPATH=$(brew --prefix llvm@20)/bin $(brew --prefix lld@20)/bin" >> "$GITHUB_ENV"
       - name: Run tests
         run: make test
       - name: Build kernel
         run: make kernel
+      - name: Build for Apple silicon
+        # An Intel Mac can build this but not run it
+        run: make clean && make user USER_CC="clang -arch arm64"
