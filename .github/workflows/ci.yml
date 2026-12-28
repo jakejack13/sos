@@ -35,10 +35,11 @@ jobs:
     steps:
       - uses: actions/checkout@v4
       - name: Install tools
-        # Homebrew no longer builds the newest LLVM for Intel, and would spend hours compiling it here.
-        # Version 20 is already on the runner
+        # Homebrew has stopped making prebuilt packages for Intel, and compiling them takes too long.
+        # The runner already has LLVM 20 and everything LLD 20 needs, so install the last prebuilt LLD 20 and
+        # skip its dependencies, which Homebrew would otherwise upgrade by compiling them
         run: |
-          brew install llvm@20 lld@20
+          brew install --ignore-dependencies lld@20
           echo "LLVMPATH=$(brew --prefix llvm@20)/bin $(brew --prefix lld@20)/bin" >> "$GITHUB_ENV"
       - name: Run tests
         run: make test
